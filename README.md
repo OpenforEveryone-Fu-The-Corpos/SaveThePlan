@@ -45,11 +45,11 @@ Built by **Studio DLLusion** ([www.dllusion.com](https://www.dllusion.com), foun
 </p>
 
 * **100% Offline & Local First**: Zero cloud accounts, zero telemetry, and a strict Content Security Policy blocking all outbound network traffic. All notes and tasks live as plain local files synchronized with an embedded SQLite index.
-* **Stream Channels, `[[Backlinks]]` & `#Topics`**: Organize projects into collapsible groups and channels with automatic `[[Category Backlinks]]`, `#hashtags`, custom contexts, entry types, pinned items, and BLAKE3 verified local attachments.
+* **Stream Channels, `[[Backlinks]]` & `#Topics`**: Organize projects into collapsible groups and channels with automatic `[[Category Backlinks]]`, `#hashtags`, per-channel contexts and entry types (starting empty by default), pinned items, auto-trimmed message endings, an auto-growing paste composer, and BLAKE3 verified local attachments.
 * **Multi Window Kanban Planner**: Customizable columns, drag and drop task cards, priority levels, completion columns, and an optional live secondary `Project Plan` window.
 * **Instant Full Text Search (SQLite FTS5)**: Sub millisecond offline global search (`Ctrl + K`) and unified timeline history across all projects, stream entries, and Kanban tasks.
 * **Incremental Multi Path Backups**: Automated and manual incremental snapshots across multiple local drives with full **BLAKE3 manifest verification** and safe portable vault relocation.
-* **Appearance Studio**: 20 handcrafted dark, OLED, high contrast, and light color presets with configurable UI density, corner geometry, and typography scaling.
+* **Appearance Studio & UI Zoom**: 34 handcrafted eye-friendly Dark and OLED presets (including 13 deep OLED themes, zero light modes) with configurable UI density, corner geometry, typography scaling, and global `Ctrl + +` / `Ctrl + -` / `Ctrl + 0` zoom.
 
 <p align="center">
   <img src="assets/dllusion-divider.svg" alt="Section divider" width="100%" />
@@ -61,11 +61,11 @@ Built by **Studio DLLusion** ([www.dllusion.com](https://www.dllusion.com), foun
 
 Download and run the Windows setup installer directly from this repository:
 
-* **[Download SaveThePlan-Setup.exe (v1.3.0)](https://github.com/OpenforEveryone-Fu-The-Corpos/SaveThePlan/raw/main/SaveThePlan-Setup.exe)** (`2.04 MB` · [`SaveThePlan-Setup.exe`](SaveThePlan-Setup.exe))
+* **[Download SaveThePlan-Setup.exe (v1.3.0)](https://github.com/OpenforEveryone-Fu-The-Corpos/SaveThePlan/raw/main/SaveThePlan-Setup.exe)** (`2.05 MB` · [`SaveThePlan-Setup.exe`](SaveThePlan-Setup.exe))
 * **Platform**: Windows 10 / 11 (64-bit) with Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and most Windows 10 systems).
 * **No Admin Privileges Required**: Installs per-user into `%LOCALAPPDATA%\Programs\SaveThePlan` with Start Menu and optional Desktop shortcuts plus a clean Windows Uninstaller. Local vaults in `%LOCALAPPDATA%\SaveThePlan` are never deleted on upgrade or uninstall.
 * **Windows SmartScreen Note**: Because this is a free, unsigned community release, Windows Defender SmartScreen may show a prompt on first launch — click **More info** -> **Run anyway**, verify the SHA-256 hash below, or [build directly from source](#build).
-* **SHA-256 (`SaveThePlan-Setup.exe`)**: `B20E575CFA026DCB33587A715C3800D56D9691E716B51622DA29F7DB6BF93062`
+* **SHA-256 (`SaveThePlan-Setup.exe`)**: `4674A296881004BCB2E81214F3BDA9367BC4E7389AF55F4B3F86541ECA855C84`
 
 <p align="center">
   <img src="assets/dllusion-divider.svg" alt="Section divider" width="100%" />
@@ -85,9 +85,9 @@ Download and run the Windows setup installer directly from this repository:
       <sub>Custom columns, priority pills, inline task creation and editing, and optional second window</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/03-context-colors.png" alt="Per-Server Context and Type Custom Color Picker" width="100%" /><br />
-      <strong>Custom Context &amp; Type Colors per Server</strong><br />
-      <sub>Pick preset swatches or any custom hex color isolated to each server project</sub>
+      <img src="assets/screenshots/03-context-colors.png" alt="Per-Channel Context and Type Custom Color Picker" width="100%" /><br />
+      <strong>Custom Context &amp; Type Colors per Channel</strong><br />
+      <sub>Pick preset swatches or any custom hex color isolated per text channel with empty defaults</sub>
     </td>
   </tr>
   <tr>
@@ -97,9 +97,9 @@ Download and run the Windows setup installer directly from this repository:
       <sub>Atomic <code>overview.md</code> notes, task counters, and cross-channel activity feed</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/05-appearance-studio.png" alt="Appearance Studio with 20 Local Presets and Per-Server Themes" width="100%" /><br />
-      <strong>Appearance Studio (20 Presets)</strong><br />
-      <sub>Per-server or global themes with custom accent colors, density, and corner geometry</sub>
+      <img src="assets/screenshots/05-appearance-studio.png" alt="Appearance Studio with 34 Eye-Friendly Dark and OLED Presets" width="100%" /><br />
+      <strong>Appearance Studio (34 Dark &amp; OLED Presets)</strong><br />
+      <sub>Per-server or global dark and OLED themes tuned for all-day eye comfort</sub>
     </td>
   </tr>
 </table>

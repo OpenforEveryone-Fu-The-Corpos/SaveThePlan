@@ -2,12 +2,15 @@
 
 ## Update 1.3.0
 
-Cleaner layout, one clear home for every color setting, 12 offline languages, and a bunch of small quality-of-life upgrades.
+Cleaner layout, per-channel Context & Type isolation, 34 eye-friendly Dark & OLED themes, UI zoom, 12 offline languages, and a fresh amber-gold icon.
 
-* **Cleaner sidebar & channel rows**: Drag the sidebar edge to resize it freely (double-click to reset) — the old global width preset is gone. Channels now show optional entry counts on the right and quick rename/delete buttons on hover, with a clean right-click menu (Highlight, Rename, Archive, Delete). Server header menu is trimmed down to the 4 actions you actually need.
-* **"All Projects" & archived items**: New folder button at the top of the server rail lets you search all projects and restore archived ones. Archived channels also show up in a collapsible section at the bottom of the sidebar so nothing gets lost.
-* **All designs & colors in one place**: Appearance Studio now has a clear on/off toggle for Global vs. Per-Server designs plus a single home for all category and channel colors (with a clear note that category group colors apply to every channel inside). The "New Text Channel" modal is small and focused again, and "Create Server Project" drops the unnecessary starter-channel option and preview clutter in favor of a full live theme picker.
-* **Better stream cards & composer**: Sent messages now use framed Context and Type badges, localized relative timestamps, and an inline Project Plan status dropdown with a quick unlink button underneath. Composer Context and Type menus now open upwards so they never hide behind the Windows taskbar, and clicking a pinned message jumps right to it.
+* **Per-channel Context & Type with empty defaults**: Contexts and Entry Types are now stored independently per text channel instead of per server. Every new channel starts completely empty with `None` preselected, while existing messages and data remain intact.
+* **Open stream layout & direct `+ Plan` action**: Stream messages now use an airy borderless layout with a compact symbol/initial badge on the left, framed Context/Type badges + timestamp at the top, and a direct `+ Plan` action (with column picker) right beneath each entry.
+* **Auto-growing paste composer & trailing space trim**: Large copy-paste blocks automatically expand the composer input up to a comfortable scroll height so you can read what you pasted directly, and trailing spaces at the end of messages are trimmed automatically on send/save.
+* **34 eye-friendly Dark & OLED server designs (zero Light modes)**: Removed all Light themes (migrating any Light server theme safely to dark), softened harsh neon/emerald accents for long monitor sessions, and added new Dark and deep OLED presets (13 true/near-black OLED themes + 21 Dark themes).
+* **Global UI zoom & new amber-gold logo**: Press `Ctrl + +` to zoom in, `Ctrl + -` to zoom out, and `Ctrl + 0` to reset the entire interface. Updated the SaveThePlan application icon to a new warm amber-gold & copper emblem.
+* **Cleaner sidebar & channel rows**: Drag the sidebar edge to resize it freely (double-click to reset) — the old global width preset is gone. Channels show optional entry counts on the right and quick rename/delete buttons on hover, with a clean right-click menu (Highlight, Rename, Archive, Delete).
+* **"All Projects" & archived items**: Folder button at the top of the server rail lets you search all projects and restore archived ones, and archived channels sit in a collapsible section at the bottom of the sidebar.
 * **12 offline languages**: Switch anytime in Settings between English, Deutsch, Español, Français, Italiano, Português, Nederlands, Polski, Türkçe, Русский, 日本語, and 简体中文 — still 100% offline.
 
 ## Update 1.2.0
