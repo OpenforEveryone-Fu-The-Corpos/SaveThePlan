@@ -16,7 +16,11 @@ import type { PointerDropTarget } from "../../stores/useDragStore";
 import { useKanbanStore } from "../../stores/useKanbanStore";
 import { useProjectStore } from "../../stores/useProjectStore";
 import { useStreamStore } from "../../stores/useStreamStore";
-import type { KanbanPriority, KanbanTask } from "../../types/kanban";
+import type {
+  KanbanPriority,
+  KanbanTask,
+  UpdateKanbanTaskInput,
+} from "../../types/kanban";
 import { CloseIcon, ExternalWindowIcon, PlusIcon } from "../icons/LocalIcons";
 import { KanbanColumn } from "./KanbanColumn";
 
@@ -45,8 +49,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const updateColumn = useKanbanStore((s) => s.updateColumn);
   const reorderColumns = useKanbanStore((s) => s.reorderColumns);
   const deleteColumn = useKanbanStore((s) => s.deleteColumn);
-  const openNewTaskModal = useKanbanStore((s) => s.openNewTaskModal);
-  const openEditTaskModal = useKanbanStore((s) => s.openEditTaskModal);
+  const createTask = useKanbanStore((s) => s.createTask);
   const updateTask = useKanbanStore((s) => s.updateTask);
   const moveTask = useKanbanStore((s) => s.moveTask);
   const deleteTask = useKanbanStore((s) => s.deleteTask);
@@ -58,15 +61,18 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const [addingColumn, setAddingColumn] = useState(false);
   const [newColumnName, setNewColumnName] = useState("");
   const [newColumnDone, setNewColumnDone] = useState(false);
+  const [quickAddColumnId, setQuickAddColumnId] = useState<string | null>(null);
 
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
 
-  /* These store actions rethrow for the task modal; on the board their refusals go to the banner */
+  /* Refusals on the board go directly to the inline error banner */
   const reportKanbanError = (err: unknown) => {
     useKanbanStore.setState({ kanbanError: extractErrorMessage(err) });
   };
 
   useEffect(() => {
+    setQuickAddColumnId(null);
+    setAddingColumn(false);
     if (activeProjectId) {
       void loadProjectTasks(activeProjectId, null);
     }
@@ -170,6 +176,37 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     }
   };
 
+  const handleSubmitQuickAdd = async (columnId: string, rawTitle: string) => {
+    const cleanTitle = rawTitle.trim();
+    if (!cleanTitle) {
+      return;
+    }
+    try {
+      await createTask({
+        projectId: activeProjectId,
+        columnId,
+        categoryId: categoryFilterId,
+        sourceEntryId: null,
+        contextId: null,
+        title: cleanTitle,
+        description: null,
+        priority: "normal",
+      });
+      setQuickAddColumnId(null);
+    } catch (err) {
+      reportKanbanError(err);
+    }
+  };
+
+  const handleSaveTaskEdit = async (input: UpdateKanbanTaskInput) => {
+    try {
+      await updateTask(input);
+    } catch (err) {
+      reportKanbanError(err);
+      throw err;
+    }
+  };
+
   const handleChangeTaskPriority = (
     task: KanbanTask,
     priority: KanbanPriority,
@@ -203,12 +240,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             {
               id: "board_new_task",
               label: "New Task",
-              onSelect: () =>
-                openNewTaskModal(
-                  activeProjectId,
-                  columns[0]?.id ?? null,
-                  categoryFilterId,
-                ),
+              onSelect: () => setQuickAddColumnId(columns[0]?.id ?? null),
             },
             {
               id: "board_new_col",
@@ -235,13 +267,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       <header className="kanban-topbar">
         <div className="kanban-title-group">
           <div className="kanban-title-row">
-            <h1 className="kanban-main-title">Project Plan</h1>
-            <span className="badge-green-local">PROJECTWIDE</span>
+            <h1 className="kanban-main-title">{activeProject.name} · Project Plan</h1>
+            <span className="badge-green-local">SERVER PLAN</span>
           </div>
           <p className="kanban-subtitle">
-            {activeProject.name} · {columns.length}{" "}
-            {columns.length === 1 ? "column" : "columns"} · {tasks.length}{" "}
-            {tasks.length === 1 ? "task" : "tasks"}
+            {columns.length} {columns.length === 1 ? "column" : "columns"} ·{" "}
+            {tasks.length} {tasks.length === 1 ? "task" : "tasks"}
           </p>
         </div>
 
@@ -289,13 +320,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           <button
             type="button"
             className="btn-primary-gold"
-            onClick={() =>
-              openNewTaskModal(
-                activeProjectId,
-                columns[0]?.id ?? null,
-                categoryFilterId,
-              )
-            }
+            onClick={() => setQuickAddColumnId(columns[0]?.id ?? null)}
           >
             <PlusIcon size={13} />
             <span>New Task</span>
@@ -407,9 +432,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               categories={categories}
               contexts={contexts}
               isStandaloneWindow={isStandaloneWindow}
-              onQuickAddInColumn={(cid) =>
-                openNewTaskModal(activeProjectId, cid, categoryFilterId)
-              }
+              isQuickAdding={quickAddColumnId === col.id}
+              onStartQuickAdd={(cid) => setQuickAddColumnId(cid)}
+              onCancelQuickAdd={() => setQuickAddColumnId(null)}
+              onSubmitQuickAdd={handleSubmitQuickAdd}
               onRenameColumn={(cid, nextName) => {
                 void updateColumn({ id: cid, name: nextName }).catch(reportKanbanError);
               }}
@@ -435,7 +461,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               }}
               onCommitColumnDrop={commitColumnPointerDrop}
               onCommitTaskDrop={commitTaskPointerDrop}
-              onEditTask={openEditTaskModal}
+              onSaveTaskEdit={handleSaveTaskEdit}
               onChangeTaskPriority={handleChangeTaskPriority}
               onDeleteTask={(taskId) => {
                 const targetTask = tasks.find((t) => t.id === taskId);

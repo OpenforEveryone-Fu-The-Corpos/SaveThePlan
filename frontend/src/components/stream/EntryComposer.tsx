@@ -20,13 +20,16 @@ import {
   useLightboxStore,
 } from "../../stores/useLightboxStore";
 import { useStreamStore } from "../../stores/useStreamStore";
+import { hexToRgba } from "../../theme/applyThemeVariables";
 import {
   classifyLocalMedia,
   extractLeafFileName,
 } from "../../utils/mediaClassification";
 import {
+  ChevronDownIcon,
   CloseIcon,
   FormatTextIcon,
+  PaletteIcon,
   PaperclipIcon,
   PlayIcon,
   PlusIcon,
@@ -132,6 +135,80 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
     }));
 
   const placeholderText = `Message #${categoryName} · drop files anywhere · [[Channel]] #Topic`;
+  const selectedContext =
+    contexts.find((c) => c.id === selectedContextId) ?? null;
+  const selectedEntryType =
+    entryTypes.find((t) => t.id === selectedEntryTypeId) ?? null;
+
+  const openContextPickerAt = (x: number, y: number) => {
+    openContextMenu(
+      x,
+      y,
+      [
+        {
+          id: "ctx_none",
+          label: "None",
+          checked: selectedContextId === null,
+          onSelect: () => setSelectedContextId(null),
+        },
+        ...contexts.map((ctx, idx) => ({
+          id: `ctx_pick_${ctx.id}`,
+          label: ctx.name,
+          dotColor: ctx.colorHex,
+          badgeSymbol: ctx.symbol,
+          separatorBefore: idx === 0,
+          checked: selectedContextId === ctx.id,
+          secondaryAction: {
+            title: `Customize "${ctx.name}" color & label for this server`,
+            onClick: () => openMetadataModal("context", ctx.id),
+          },
+          onSelect: () => setSelectedContextId(ctx.id),
+        })),
+        {
+          id: "ctx_create_new",
+          label: "+ New Context (This Server)",
+          separatorBefore: true,
+          onSelect: () => openMetadataModal("context", null),
+        },
+      ],
+      "Context · This Server",
+    );
+  };
+
+  const openTypePickerAt = (x: number, y: number) => {
+    openContextMenu(
+      x,
+      y,
+      [
+        {
+          id: "type_none",
+          label: "None",
+          checked: selectedEntryTypeId === null,
+          onSelect: () => setSelectedEntryTypeId(null),
+        },
+        ...entryTypes.map((tp, idx) => ({
+          id: `type_pick_${tp.id}`,
+          label: tp.name,
+          dotColor: tp.colorHex,
+          badgeSymbol: tp.symbol,
+          separatorBefore: idx === 0,
+          checked: selectedEntryTypeId === tp.id,
+          secondaryAction: {
+            title: `Customize "${tp.name}" color & label for this server`,
+            onClick: () => openMetadataModal("type", tp.id),
+          },
+          onSelect: () => setSelectedEntryTypeId(tp.id),
+        })),
+        {
+          id: "type_create_new",
+          label: "+ New Type (This Server)",
+          separatorBefore: true,
+          onSelect: () => openMetadataModal("type", null),
+        },
+      ],
+      "Entry Type · This Server",
+    );
+  };
 
   return (
     <div className="composer-shell">
@@ -139,56 +216,126 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
         <div className="composer-meta-bar">
           <div className="composer-selectors-left">
             <div className="composer-field-group">
-              <label className="composer-field-label" htmlFor="composer_ctx_select">
-                CONTEXT
-              </label>
-              <select
-                id="composer_ctx_select"
-                className="composer-select"
-                value={selectedContextId ?? ""}
-                onChange={(e) => setSelectedContextId(e.target.value || null)}
+              <span className="composer-field-label">CONTEXT</span>
+              <button
+                type="button"
+                className={`composer-color-select-btn ${selectedContext ? "has-selection" : ""}`}
+                style={
+                  selectedContext
+                    ? {
+                        backgroundColor: hexToRgba(selectedContext.colorHex, 0.16),
+                        borderColor: hexToRgba(selectedContext.colorHex, 0.45),
+                        color: selectedContext.colorHex,
+                      }
+                    : undefined
+                }
+                title="Select Context for this entry"
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  openContextPickerAt(rect.left, rect.bottom + 4);
+                }}
               >
-                <option value="">None</option>
-                {contexts.map((ctx) => (
-                  <option key={ctx.id} value={ctx.id}>
-                    {ctx.symbol} {ctx.name}
-                  </option>
-                ))}
-              </select>
+                {selectedContext ? (
+                  <>
+                    <span
+                      className="composer-color-dot"
+                      style={{ backgroundColor: selectedContext.colorHex }}
+                    />
+                    <span className="composer-color-symbol">
+                      {selectedContext.symbol}
+                    </span>
+                    <span>{selectedContext.name}</span>
+                  </>
+                ) : (
+                  <span>None</span>
+                )}
+                <ChevronDownIcon size={11} />
+              </button>
               <button
                 type="button"
                 className="composer-mini-btn"
-                title="Create Context"
-                onClick={() => openMetadataModal("context")}
+                title="Create Context for this server"
+                onClick={() => openMetadataModal("context", null)}
               >
                 <PlusIcon size={11} />
+              </button>
+              <button
+                type="button"
+                className="composer-mini-btn"
+                title="Customize Context colors for this server"
+                onClick={() =>
+                  openMetadataModal(
+                    "context",
+                    selectedContextId ?? contexts[0]?.id ?? null,
+                  )
+                }
+              >
+                <PaletteIcon size={12} />
               </button>
             </div>
 
             <div className="composer-field-group">
-              <label className="composer-field-label" htmlFor="composer_type_select">
-                TYPE
-              </label>
-              <select
-                id="composer_type_select"
-                className="composer-select"
-                value={selectedEntryTypeId ?? ""}
-                onChange={(e) => setSelectedEntryTypeId(e.target.value || null)}
+              <span className="composer-field-label">TYPE</span>
+              <button
+                type="button"
+                className={`composer-color-select-btn ${selectedEntryType ? "has-selection" : ""}`}
+                style={
+                  selectedEntryType
+                    ? {
+                        backgroundColor: hexToRgba(
+                          selectedEntryType.colorHex,
+                          0.16,
+                        ),
+                        borderColor: hexToRgba(
+                          selectedEntryType.colorHex,
+                          0.45,
+                        ),
+                        color: selectedEntryType.colorHex,
+                      }
+                    : undefined
+                }
+                title="Select Type for this entry"
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  openTypePickerAt(rect.left, rect.bottom + 4);
+                }}
               >
-                <option value="">None</option>
-                {entryTypes.map((tp) => (
-                  <option key={tp.id} value={tp.id}>
-                    {tp.symbol} {tp.name}
-                  </option>
-                ))}
-              </select>
+                {selectedEntryType ? (
+                  <>
+                    <span
+                      className="composer-color-dot"
+                      style={{ backgroundColor: selectedEntryType.colorHex }}
+                    />
+                    <span className="composer-color-symbol">
+                      {selectedEntryType.symbol}
+                    </span>
+                    <span>{selectedEntryType.name}</span>
+                  </>
+                ) : (
+                  <span>None</span>
+                )}
+                <ChevronDownIcon size={11} />
+              </button>
               <button
                 type="button"
                 className="composer-mini-btn"
-                title="Create Type"
-                onClick={() => openMetadataModal("type")}
+                title="Create Type for this server"
+                onClick={() => openMetadataModal("type", null)}
               >
                 <PlusIcon size={11} />
+              </button>
+              <button
+                type="button"
+                className="composer-mini-btn"
+                title="Customize Type colors for this server"
+                onClick={() =>
+                  openMetadataModal(
+                    "type",
+                    selectedEntryTypeId ?? entryTypes[0]?.id ?? null,
+                  )
+                }
+              >
+                <PaletteIcon size={12} />
               </button>
             </div>
           </div>

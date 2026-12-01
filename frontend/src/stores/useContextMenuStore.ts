@@ -19,6 +19,12 @@ export interface ContextMenuEntry {
   disabled?: boolean;
   separatorBefore?: boolean;
   sectionLabel?: string;
+  dotColor?: string;
+  badgeSymbol?: string;
+  secondaryAction?: {
+    title: string;
+    onClick: () => void;
+  };
   onSelect: () => void;
 }
 

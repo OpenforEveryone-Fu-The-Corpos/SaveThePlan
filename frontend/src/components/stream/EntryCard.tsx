@@ -31,7 +31,7 @@ import {
   formatBytesCompact,
 } from "../../utils/mediaClassification";
 import {
-  CloseIcon,
+  ChevronDownIcon,
   EditIcon,
   ExternalWindowIcon,
   FolderVaultIcon,
@@ -55,9 +55,10 @@ interface EntryCardProps {
     entryTypeId: string | null,
     bodyMarkdown: string,
   ) => Promise<void>;
-  onPromoteToKanban: () => void;
+  onPromoteToKanban: (targetColumnId?: string | null) => Promise<void> | void;
   onSwitchLinkedTaskColumn: (targetColumnId: string) => void;
   onUnlinkTask: () => void;
+  onOpenProjectPlan: () => void;
   onTogglePin: () => void;
   onDelete: () => void;
   onNavigateCategoryName: (name: string) => void;
@@ -77,6 +78,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
   onPromoteToKanban,
   onSwitchLinkedTaskColumn,
   onUnlinkTask,
+  onOpenProjectPlan,
   onTogglePin,
   onDelete,
   onNavigateCategoryName,
@@ -91,9 +93,22 @@ export const EntryCard: React.FC<EntryCardProps> = ({
     entry.entryTypeId,
   );
   const [saving, setSaving] = useState(false);
+  const [promoting, setPromoting] = useState(false);
 
   const openContextMenu = useContextMenuStore((s) => s.openContextMenu);
   const openLightbox = useLightboxStore((s) => s.openLightbox);
+
+  const handleQuickPromote = async (targetColumnId?: string | null) => {
+    if (promoting) {
+      return;
+    }
+    setPromoting(true);
+    try {
+      await onPromoteToKanban(targetColumnId ?? null);
+    } finally {
+      setPromoting(false);
+    }
+  };
 
   const beginEdit = () => {
     setEditBody(entry.bodyMarkdown);
@@ -169,6 +184,80 @@ export const EntryCard: React.FC<EntryCardProps> = ({
       };
     }, [entry.attachments]);
 
+  const openAddToPlanMenuAt = (x: number, y: number) => {
+    const items: ContextMenuEntry[] =
+      kanbanColumns.length > 0
+        ? kanbanColumns.map((col) => ({
+            id: `quick_add_col_${col.id}`,
+            label: col.name,
+            dotColor: col.colorHex,
+            onSelect: () => {
+              void handleQuickPromote(col.id);
+            },
+          }))
+        : [
+            {
+              id: "quick_add_default",
+              label: "Planned",
+              dotColor: "#E5B842",
+              onSelect: () => {
+                void handleQuickPromote(null);
+              },
+            },
+          ];
+
+    openContextMenu(x, y, items, "Add to Project Plan");
+  };
+
+  const openLinkedPlanMenuAt = (x: number, y: number) => {
+    const linked = entry.linkedTask;
+    if (!linked) {
+      return;
+    }
+
+    const columnsList =
+      kanbanColumns.length > 0
+        ? kanbanColumns
+        : [
+            {
+              id: linked.columnId,
+              name: linked.columnName,
+              colorHex: linked.columnColorHex,
+            },
+          ];
+
+    const items: ContextMenuEntry[] = columnsList.map((col, idx) => ({
+      id: `linked_col_${col.id}`,
+      label: col.name,
+      dotColor: col.colorHex,
+      sectionLabel: idx === 0 ? "Status Column" : undefined,
+      checked: col.id === linked.columnId,
+      onSelect: () => {
+        if (col.id !== linked.columnId) {
+          onSwitchLinkedTaskColumn(col.id);
+        }
+      },
+    }));
+
+    items.push(
+      {
+        id: "open_plan_board",
+        label: "Open Project Plan",
+        separatorBefore: true,
+        onSelect: onOpenProjectPlan,
+      },
+      {
+        id: "unlink_linked_task",
+        label: "Remove from Project Plan",
+        danger: true,
+        separatorBefore: true,
+        onSelect: onUnlinkTask,
+      },
+    );
+
+    openContextMenu(x, y, items, `Project Plan · ${linked.title}`);
+  };
+
   const openEntryMenuAt = (x: number, y: number) => {
     const selectedText = window.getSelection()?.toString().trim() ?? "";
     const items: ContextMenuEntry[] = [];
@@ -206,18 +295,36 @@ export const EntryCard: React.FC<EntryCardProps> = ({
     );
 
     if (!entry.linkedTask) {
-      items.push({
-        id: "promote_kanban",
-        label: "Promote to Project Plan",
-        separatorBefore: true,
-        onSelect: onPromoteToKanban,
-      });
+      if (kanbanColumns.length > 0) {
+        kanbanColumns.forEach((col, idx) => {
+          items.push({
+            id: `promote_kanban_${col.id}`,
+            label: col.name,
+            dotColor: col.colorHex,
+            separatorBefore: idx === 0,
+            sectionLabel: idx === 0 ? "Add to Project Plan" : undefined,
+            onSelect: () => {
+              void handleQuickPromote(col.id);
+            },
+          });
+        });
+      } else {
+        items.push({
+          id: "promote_kanban",
+          label: "Add to Project Plan",
+          separatorBefore: true,
+          onSelect: () => {
+            void handleQuickPromote(null);
+          },
+        });
+      }
     } else {
       const linked = entry.linkedTask;
       kanbanColumns.forEach((col, idx) => {
         items.push({
           id: `switch_col_${col.id}`,
           label: col.name,
+          dotColor: col.colorHex,
           separatorBefore: idx === 0,
           sectionLabel: idx === 0 ? "Project Plan Column" : undefined,
           checked: col.id === linked.columnId,
@@ -230,7 +337,8 @@ export const EntryCard: React.FC<EntryCardProps> = ({
       });
       items.push({
         id: "unlink_kanban",
-        label: "Unlink from Project Plan",
+        label: "Remove from Project Plan",
+        danger: true,
         onSelect: onUnlinkTask,
       });
     }
@@ -343,56 +451,103 @@ export const EntryCard: React.FC<EntryCardProps> = ({
           <span className="entry-timestamp">{formattedTime}</span>
         </div>
 
-        <div className="entry-actions-group">
-          {!entry.linkedTask && (
+        <div className="entry-card-top-right">
+          {entry.linkedTask && (
             <button
               type="button"
-              className="icon-action-btn"
-              title="Promote to Project Plan"
-              onClick={onPromoteToKanban}
+              className="entry-plan-status-pill"
+              title={`Project Plan: ${entry.linkedTask.title} (${entry.linkedTask.columnName}) · Click to change status`}
+              style={{
+                backgroundColor: hexToRgba(entry.linkedTask.columnColorHex, 0.14),
+                borderColor: hexToRgba(entry.linkedTask.columnColorHex, 0.4),
+                color: entry.linkedTask.columnColorHex,
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                const rect = e.currentTarget.getBoundingClientRect();
+                openLinkedPlanMenuAt(rect.left, rect.bottom + 4);
+              }}
             >
-              <KanbanIcon size={13} />
+              <span
+                className="entry-plan-status-dot"
+                style={{ backgroundColor: entry.linkedTask.columnColorHex }}
+              />
+              <span>{entry.linkedTask.columnName}</span>
+              <ChevronDownIcon size={11} />
             </button>
           )}
 
-          <button
-            type="button"
-            className={`icon-action-btn ${entry.isPinned ? "is-pinned" : ""}`}
-            title={entry.isPinned ? "Unpin Entry" : "Pin Entry"}
-            onClick={onTogglePin}
-          >
-            <PinIcon size={13} />
-          </button>
+          <div className="entry-actions-group">
+            {!entry.linkedTask && (
+              <div className="entry-plan-split">
+                <button
+                  type="button"
+                  className="entry-plan-split-main"
+                  title="Add to Project Plan (1 click)"
+                  disabled={promoting}
+                  onClick={() => {
+                    void handleQuickPromote(null);
+                  }}
+                >
+                  <KanbanIcon size={12} />
+                  <span>{promoting ? "Adding..." : "+ Plan"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="entry-plan-split-drop"
+                  title="Add to specific Project Plan column"
+                  aria-label="Choose Project Plan column"
+                  disabled={promoting}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    openAddToPlanMenuAt(rect.left, rect.bottom + 4);
+                  }}
+                >
+                  <ChevronDownIcon size={11} />
+                </button>
+              </div>
+            )}
 
-          <button
-            type="button"
-            className="icon-action-btn"
-            title="Edit Entry"
-            onClick={beginEdit}
-          >
-            <EditIcon size={13} />
-          </button>
+            <button
+              type="button"
+              className={`icon-action-btn ${entry.isPinned ? "is-pinned" : ""}`}
+              title={entry.isPinned ? "Unpin Entry" : "Pin Entry"}
+              onClick={onTogglePin}
+            >
+              <PinIcon size={13} />
+            </button>
 
-          <button
-            type="button"
-            className="icon-action-btn is-danger"
-            title="Delete Entry"
-            onClick={onDelete}
-          >
-            <TrashIcon size={13} />
-          </button>
+            <button
+              type="button"
+              className="icon-action-btn"
+              title="Edit Entry"
+              onClick={beginEdit}
+            >
+              <EditIcon size={13} />
+            </button>
 
-          <button
-            type="button"
-            className="icon-action-btn"
-            title="More Entry Actions"
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              openEntryMenuAt(rect.left, rect.bottom + 4);
-            }}
-          >
-            <MoreHorizontalIcon size={13} />
-          </button>
+            <button
+              type="button"
+              className="icon-action-btn is-danger"
+              title="Delete Entry"
+              onClick={onDelete}
+            >
+              <TrashIcon size={13} />
+            </button>
+
+            <button
+              type="button"
+              className="icon-action-btn"
+              title="More Entry Actions"
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                openEntryMenuAt(rect.left, rect.bottom + 4);
+              }}
+            >
+              <MoreHorizontalIcon size={13} />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -402,31 +557,59 @@ export const EntryCard: React.FC<EntryCardProps> = ({
           style={{ display: "flex", flexDirection: "column", gap: "6px" }}
         >
           <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-            <select
-              className="composer-select"
-              value={editContextId ?? ""}
-              onChange={(e) => setEditContextId(e.target.value || null)}
-            >
-              <option value="">Without Context</option>
-              {contexts.map((ctx) => (
-                <option key={ctx.id} value={ctx.id}>
-                  {ctx.symbol} {ctx.name}
-                </option>
-              ))}
-            </select>
+            {(() => {
+              const activeEditCtx = contexts.find((c) => c.id === editContextId);
+              const activeEditType = entryTypes.find((t) => t.id === editTypeId);
+              return (
+                <>
+                  <select
+                    className="composer-select"
+                    value={editContextId ?? ""}
+                    style={
+                      activeEditCtx
+                        ? {
+                            backgroundColor: hexToRgba(activeEditCtx.colorHex, 0.14),
+                            borderColor: hexToRgba(activeEditCtx.colorHex, 0.45),
+                            color: activeEditCtx.colorHex,
+                            fontWeight: 600,
+                          }
+                        : undefined
+                    }
+                    onChange={(e) => setEditContextId(e.target.value || null)}
+                  >
+                    <option value="">Without Context</option>
+                    {contexts.map((ctx) => (
+                      <option key={ctx.id} value={ctx.id}>
+                        {ctx.symbol} {ctx.name}
+                      </option>
+                    ))}
+                  </select>
 
-            <select
-              className="composer-select"
-              value={editTypeId ?? ""}
-              onChange={(e) => setEditTypeId(e.target.value || null)}
-            >
-              <option value="">Without Type</option>
-              {entryTypes.map((tp) => (
-                <option key={tp.id} value={tp.id}>
-                  {tp.symbol} {tp.name}
-                </option>
-              ))}
-            </select>
+                  <select
+                    className="composer-select"
+                    value={editTypeId ?? ""}
+                    style={
+                      activeEditType
+                        ? {
+                            backgroundColor: hexToRgba(activeEditType.colorHex, 0.14),
+                            borderColor: hexToRgba(activeEditType.colorHex, 0.45),
+                            color: activeEditType.colorHex,
+                            fontWeight: 600,
+                          }
+                        : undefined
+                    }
+                    onChange={(e) => setEditTypeId(e.target.value || null)}
+                  >
+                    <option value="">Without Type</option>
+                    {entryTypes.map((tp) => (
+                      <option key={tp.id} value={tp.id}>
+                        {tp.symbol} {tp.name}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              );
+            })()}
           </div>
 
           <textarea
@@ -614,72 +797,6 @@ export const EntryCard: React.FC<EntryCardProps> = ({
               </span>
             </button>
           ))}
-        </div>
-      )}
-
-      {entry.linkedTask && (
-        <div className="entry-linked-task-bar">
-          <div
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-              minWidth: 0,
-            }}
-          >
-            <span
-              style={{
-                width: "7px",
-                height: "7px",
-                borderRadius: "var(--radius-pill)",
-                backgroundColor: entry.linkedTask.columnColorHex,
-                flexShrink: 0,
-              }}
-            />
-            <KanbanIcon size={12} />
-            <span
-              style={{
-                fontWeight: 600,
-                color: "var(--text-primary)",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {entry.linkedTask.title}
-            </span>
-          </div>
-
-          <div style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-            <select
-              className="composer-select"
-              aria-label="Switch linked Project Plan column"
-              value={entry.linkedTask.columnId}
-              onChange={(e) => onSwitchLinkedTaskColumn(e.target.value)}
-            >
-              {kanbanColumns.length === 0 ? (
-                <option value={entry.linkedTask.columnId}>
-                  {entry.linkedTask.columnName}
-                </option>
-              ) : (
-                kanbanColumns.map((col) => (
-                  <option key={col.id} value={col.id}>
-                    {col.name}
-                  </option>
-                ))
-              )}
-            </select>
-
-            <button
-              type="button"
-              className="icon-action-btn"
-              style={{ width: "20px", height: "20px" }}
-              title="Unlink from Project Plan task"
-              onClick={onUnlinkTask}
-            >
-              <CloseIcon size={11} />
-            </button>
-          </div>
         </div>
       )}
     </article>

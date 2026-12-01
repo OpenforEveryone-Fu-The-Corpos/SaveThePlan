@@ -21,6 +21,7 @@
 use crate::db::categories_repo::{create_category, create_category_group};
 use crate::db::entries_repo::create_entry;
 use crate::db::kanban_repo::{create_kanban_task, list_kanban_columns};
+use crate::db::metadata_repo::{list_contexts_for_project, list_entry_types_for_project};
 use crate::db::projects_repo::{
     create_project, delete_project, get_project_by_id, set_project_archived,
 };
@@ -276,13 +277,35 @@ fn seed_markdown_indexer_archive(
         },
     )?;
 
+    let project_contexts = list_contexts_for_project(conn, &proj.id)?;
+    let project_types = list_entry_types_for_project(conn, &proj.id)?;
+    let find_ctx = |name: &str, fallback: &str| -> String {
+        project_contexts
+            .iter()
+            .find(|c| c.name.eq_ignore_ascii_case(name))
+            .map(|c| c.id.clone())
+            .unwrap_or_else(|| fallback.to_string())
+    };
+    let find_type = |name: &str, fallback: &str| -> String {
+        project_types
+            .iter()
+            .find(|t| t.name.eq_ignore_ascii_case(name))
+            .map(|t| t.id.clone())
+            .unwrap_or_else(|| fallback.to_string())
+    };
+    let ctx_arch_id = find_ctx("Architecture", "ctx_architecture");
+    let ctx_res_id = find_ctx("Research", "ctx_research");
+    let ctx_rel_id = find_ctx("Release", "ctx_release");
+    let type_dec_id = find_type("Decision", "type_decision");
+    let type_note_id = find_type("Note", "type_note");
+
     let e1 = create_entry(
         conn,
         &NewEntryInput {
             project_id: proj.id.clone(),
             category_id: ch_wal.id.clone(),
-            context_id: Some("ctx_architecture".to_string()),
-            entry_type_id: Some("type_decision".to_string()),
+            context_id: Some(ctx_arch_id.clone()),
+            entry_type_id: Some(type_dec_id),
             body_markdown: "Configured WAL journal mode with synchronous FULL and memory temp store for consistent sub millisecond reads across local Markdown files #sqlite #storage".to_string(),
             attachment_source_paths: Vec::new(),
         },
@@ -293,8 +316,8 @@ fn seed_markdown_indexer_archive(
         &NewEntryInput {
             project_id: proj.id.clone(),
             category_id: ch_tok.id.clone(),
-            context_id: Some("ctx_research".to_string()),
-            entry_type_id: Some("type_note".to_string()),
+            context_id: Some(ctx_res_id.clone()),
+            entry_type_id: Some(type_note_id.clone()),
             body_markdown: "Benchmarked Porter unicode61 prefix tokenization paired with [[sqlite wal notes]] across twelve thousand local workspace notes #fts5 #benchmarks".to_string(),
             attachment_source_paths: Vec::new(),
         },
@@ -305,8 +328,8 @@ fn seed_markdown_indexer_archive(
         &NewEntryInput {
             project_id: proj.id.clone(),
             category_id: ch_rel.id.clone(),
-            context_id: Some("ctx_release".to_string()),
-            entry_type_id: Some("type_note".to_string()),
+            context_id: Some(ctx_rel_id),
+            entry_type_id: Some(type_note_id),
             body_markdown: "Completed AI assisted review of incremental digest cache and archived build checklist after local regression suite passed #release".to_string(),
             attachment_source_paths: Vec::new(),
         },
@@ -325,7 +348,7 @@ fn seed_markdown_indexer_archive(
             column_id: done_col_id.clone(),
             category_id: Some(ch_wal.id),
             source_entry_id: Some(e1.id),
-            context_id: Some("ctx_architecture".to_string()),
+            context_id: Some(ctx_arch_id),
             title: "Finalize SQLite WAL checkpoint configuration".to_string(),
             description: Some("Verified clean file handle release after truncate checkpoint".to_string()),
             status: None,
@@ -340,7 +363,7 @@ fn seed_markdown_indexer_archive(
             column_id: done_col_id,
             category_id: Some(ch_tok.id),
             source_entry_id: Some(e2.id),
-            context_id: Some("ctx_research".to_string()),
+            context_id: Some(ctx_res_id),
             title: "Validate Porter prefix snippet ranking".to_string(),
             description: Some(format!("Archived alongside release note {}", e3.id)),
             status: None,
@@ -401,13 +424,34 @@ fn seed_desktop_layout_archive(
         },
     )?;
 
+    let project_contexts = list_contexts_for_project(conn, &proj.id)?;
+    let project_types = list_entry_types_for_project(conn, &proj.id)?;
+    let find_ctx = |name: &str, fallback: &str| -> String {
+        project_contexts
+            .iter()
+            .find(|c| c.name.eq_ignore_ascii_case(name))
+            .map(|c| c.id.clone())
+            .unwrap_or_else(|| fallback.to_string())
+    };
+    let find_type = |name: &str, fallback: &str| -> String {
+        project_types
+            .iter()
+            .find(|t| t.name.eq_ignore_ascii_case(name))
+            .map(|t| t.id.clone())
+            .unwrap_or_else(|| fallback.to_string())
+    };
+    let ctx_ops_id = find_ctx("Operations", "ctx_operations");
+    let ctx_rel_id = find_ctx("Release", "ctx_release");
+    let type_note_id = find_type("Note", "type_note");
+    let type_dec_id = find_type("Decision", "type_decision");
+
     let e1 = create_entry(
         conn,
         &NewEntryInput {
             project_id: proj.id.clone(),
             category_id: ch_typo.id.clone(),
-            context_id: Some("ctx_operations".to_string()),
-            entry_type_id: Some("type_note".to_string()),
+            context_id: Some(ctx_ops_id.clone()),
+            entry_type_id: Some(type_note_id),
             body_markdown: "Standardized Segoe UI Variable Text scale and Cascadia Mono tabular numerals across compact desktop panels #typography #fluent".to_string(),
             attachment_source_paths: Vec::new(),
         },
@@ -418,8 +462,8 @@ fn seed_desktop_layout_archive(
         &NewEntryInput {
             project_id: proj.id.clone(),
             category_id: ch_keys.id.clone(),
-            context_id: Some("ctx_release".to_string()),
-            entry_type_id: Some("type_decision".to_string()),
+            context_id: Some(ctx_rel_id),
+            entry_type_id: Some(type_dec_id),
             body_markdown: "Verified instant Ctrl K search palette focus restoration and Escape modal dismissal paired with [[typography scale]] #shortcuts".to_string(),
             attachment_source_paths: Vec::new(),
         },
@@ -438,7 +482,7 @@ fn seed_desktop_layout_archive(
             column_id: done_col_id,
             category_id: Some(ch_typo.id),
             source_entry_id: Some(e1.id),
-            context_id: Some("ctx_operations".to_string()),
+            context_id: Some(ctx_ops_id),
             title: "Audit high contrast token legibility".to_string(),
             description: Some("Completed WCAG contrast review across dark charcoal surfaces".to_string()),
             status: None,

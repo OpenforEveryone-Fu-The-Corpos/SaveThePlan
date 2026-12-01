@@ -19,6 +19,102 @@ use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use uuid::Uuid;
 
+const DEFAULT_CONTEXTS: &[(&str, &str, &str, &str, &str, i64)] = &[
+    ("ctx_architecture", "Architecture", "@", "indigo", "#5865F2", 1),
+    ("ctx_research", "Research", "?", "cyan", "#06B6D4", 2),
+    ("ctx_operations", "Operations", "!", "amber", "#F59E0B", 3),
+    ("ctx_release", "Release", "^", "emerald", "#23A55A", 4),
+];
+
+const DEFAULT_ENTRY_TYPES: &[(&str, &str, &str, &str, &str, i64)] = &[
+    ("type_note", "Note", "#", "slate", "#94A3B8", 1),
+    ("type_decision", "Decision", "*", "emerald", "#23A55A", 2),
+    ("type_blocker", "Blocker", "!", "crimson", "#F23F43", 3),
+    ("type_idea", "Idea", "+", "violet", "#8B5CF6", 4),
+];
+
+/// Seeds independent default Contexts and Entry Types scoped to a single server project,
+/// and remaps any legacy global preset references inside that project onto its own rows.
+pub fn seed_default_metadata_for_project(
+    conn: &Connection,
+    project_id: &str,
+    now_ms: i64,
+) -> Result<(), AppError> {
+    for &(legacy_id, name, symbol, color_preset, color_hex, sort_order) in DEFAULT_CONTEXTS {
+        let new_id = format!("ctx_{}", Uuid::new_v4().simple());
+        conn.execute(
+            "INSERT OR IGNORE INTO contexts (
+                id, project_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                new_id,
+                project_id,
+                name,
+                symbol,
+                color_preset,
+                color_hex,
+                sort_order,
+                now_ms,
+                now_ms,
+            ],
+        )?;
+
+        if let Some(target_id) = conn
+            .query_row(
+                "SELECT id FROM contexts WHERE project_id = ?1 AND lower(name) = lower(?2) LIMIT 1",
+                params![project_id, name],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()?
+        {
+            conn.execute(
+                "UPDATE entries SET context_id = ?1 WHERE project_id = ?2 AND context_id = ?3",
+                params![target_id, project_id, legacy_id],
+            )?;
+            conn.execute(
+                "UPDATE kanban_tasks SET context_id = ?1 WHERE project_id = ?2 AND context_id = ?3",
+                params![target_id, project_id, legacy_id],
+            )?;
+        }
+    }
+
+    for &(legacy_id, name, symbol, color_preset, color_hex, sort_order) in DEFAULT_ENTRY_TYPES {
+        let new_id = format!("type_{}", Uuid::new_v4().simple());
+        conn.execute(
+            "INSERT OR IGNORE INTO entry_types (
+                id, project_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                new_id,
+                project_id,
+                name,
+                symbol,
+                color_preset,
+                color_hex,
+                sort_order,
+                now_ms,
+                now_ms,
+            ],
+        )?;
+
+        if let Some(target_id) = conn
+            .query_row(
+                "SELECT id FROM entry_types WHERE project_id = ?1 AND lower(name) = lower(?2) LIMIT 1",
+                params![project_id, name],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()?
+        {
+            conn.execute(
+                "UPDATE entries SET entry_type_id = ?1 WHERE project_id = ?2 AND entry_type_id = ?3",
+                params![target_id, project_id, legacy_id],
+            )?;
+        }
+    }
+
+    Ok(())
+}
+
 pub fn list_contexts_for_project(
     conn: &Connection,
     project_id: &str,
@@ -26,8 +122,8 @@ pub fn list_contexts_for_project(
     let mut stmt = conn.prepare(
         "SELECT id, project_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
          FROM contexts
-         WHERE project_id IS NULL OR project_id = ?1
-         ORDER BY CASE WHEN project_id IS NULL THEN 0 ELSE 1 END ASC, sort_order ASC, lower(name) ASC",
+         WHERE project_id = ?1
+         ORDER BY sort_order ASC, lower(name) ASC",
     )?;
     let rows = stmt.query_map(params![project_id], map_context_row)?;
     let mut out = Vec::new();
@@ -136,8 +232,8 @@ pub fn list_entry_types_for_project(
     let mut stmt = conn.prepare(
         "SELECT id, project_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
          FROM entry_types
-         WHERE project_id IS NULL OR project_id = ?1
-         ORDER BY CASE WHEN project_id IS NULL THEN 0 ELSE 1 END ASC, sort_order ASC, lower(name) ASC",
+         WHERE project_id = ?1
+         ORDER BY sort_order ASC, lower(name) ASC",
     )?;
     let rows = stmt.query_map(params![project_id], map_entry_type_row)?;
     let mut out = Vec::new();
@@ -265,4 +361,91 @@ pub(crate) fn map_entry_type_row(row: &Row<'_>) -> rusqlite::Result<EntryType> {
         created_at: row.get(7)?,
         updated_at: row.get(8)?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::connection::open_database;
+    use crate::db::projects_repo::create_project;
+    use crate::domain::models::NewProjectInput;
+    use std::env;
+    use std::fs;
+
+    #[test]
+    fn isolates_contexts_and_entry_types_per_server_project() {
+        let sandbox = env::temp_dir().join(format!("stp_meta_{}", Uuid::new_v4()));
+        let vault_root = sandbox.join("Vault");
+        let db_path = vault_root.join("index").join("savetheplan.db");
+
+        let mut conn = open_database(&db_path).unwrap();
+        let proj_a = create_project(
+            &mut conn,
+            &vault_root,
+            &NewProjectInput {
+                name: "Server Alpha".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let proj_b = create_project(
+            &mut conn,
+            &vault_root,
+            &NewProjectInput {
+                name: "Server Beta".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let ctx_a = list_contexts_for_project(&conn, &proj_a.id).unwrap();
+        let ctx_b = list_contexts_for_project(&conn, &proj_b.id).unwrap();
+        assert_eq!(ctx_a.len(), 4);
+        assert_eq!(ctx_b.len(), 4);
+        assert_ne!(ctx_a[0].id, ctx_b[0].id);
+
+        let updated_a = update_context(
+            &conn,
+            &UpdateContextInput {
+                id: ctx_a[0].id.clone(),
+                name: "Core Design".to_string(),
+                symbol: "★".to_string(),
+                color_preset: "custom".to_string(),
+                color_hex: "#FF33AA".to_string(),
+                sort_order: ctx_a[0].sort_order,
+            },
+        )
+        .unwrap();
+        assert_eq!(updated_a.color_hex, "#FF33AA");
+
+        let ctx_b_after = list_contexts_for_project(&conn, &proj_b.id).unwrap();
+        assert_eq!(ctx_b_after[0].name, "Architecture");
+        assert_eq!(ctx_b_after[0].color_hex, "#5865F2");
+
+        let types_a = list_entry_types_for_project(&conn, &proj_a.id).unwrap();
+        let types_b = list_entry_types_for_project(&conn, &proj_b.id).unwrap();
+        assert_eq!(types_a.len(), 4);
+        assert_eq!(types_b.len(), 4);
+
+        let updated_type_a = update_entry_type(
+            &conn,
+            &UpdateEntryTypeInput {
+                id: types_a[0].id.clone(),
+                name: "Hotfix".to_string(),
+                symbol: "!".to_string(),
+                color_preset: "custom".to_string(),
+                color_hex: "#11EE99".to_string(),
+                sort_order: types_a[0].sort_order,
+            },
+        )
+        .unwrap();
+        assert_eq!(updated_type_a.color_hex, "#11EE99");
+
+        let types_b_after = list_entry_types_for_project(&conn, &proj_b.id).unwrap();
+        assert_eq!(types_b_after[0].name, "Note");
+        assert_eq!(types_b_after[0].color_hex, "#94A3B8");
+
+        drop(conn);
+        let _ = fs::remove_dir_all(&sandbox);
+    }
 }

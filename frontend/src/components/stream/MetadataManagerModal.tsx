@@ -14,43 +14,92 @@ import { useProjectStore } from "../../stores/useProjectStore";
 import { useStreamStore } from "../../stores/useStreamStore";
 import { hexToRgba } from "../../theme/applyThemeVariables";
 import { METADATA_COLOR_CHOICES } from "../../theme/colorPresets";
-import { CloseIcon } from "../icons/LocalIcons";
+import { CloseIcon, PlusIcon, TrashIcon } from "../icons/LocalIcons";
 
 export const MetadataManagerModal: React.FC = () => {
   const modalKind = useStreamStore((s) => s.metadataModalKind);
+  const metadataModalEditId = useStreamStore((s) => s.metadataModalEditId);
+  const contexts = useStreamStore((s) => s.contexts);
+  const entryTypes = useStreamStore((s) => s.entryTypes);
   const closeMetadataModal = useStreamStore((s) => s.closeMetadataModal);
   const createAndSelectContext = useStreamStore((s) => s.createAndSelectContext);
+  const updateContextItem = useStreamStore((s) => s.updateContextItem);
+  const deleteContextItem = useStreamStore((s) => s.deleteContextItem);
   const createAndSelectEntryType = useStreamStore(
     (s) => s.createAndSelectEntryType,
   );
-  const activeProjectId = useProjectStore((s) => s.activeProjectId);
+  const updateEntryTypeItem = useStreamStore((s) => s.updateEntryTypeItem);
+  const deleteEntryTypeItem = useStreamStore((s) => s.deleteEntryTypeItem);
 
+  const projects = useProjectStore((s) => s.projects);
+  const activeProjectId = useProjectStore((s) => s.activeProjectId);
+  const activeCategoryId = useProjectStore((s) => s.activeCategoryId);
+
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [symbol, setSymbol] = useState("");
-  const [selectedColorId, setSelectedColorId] = useState("amber");
+  const [colorHex, setColorHex] = useState("#E5B842");
+  const [customHexDraft, setCustomHexDraft] = useState("#E5B842");
   const [localError, setLocalError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (modalKind) {
-      setName("");
-      setSymbol("");
-      setSelectedColorId(modalKind === "context" ? "amber" : "teal");
-      setLocalError(null);
+  const isContext = modalKind === "context";
+  const items = isContext ? contexts : entryTypes;
+  const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
+
+  const loadItemIntoForm = (targetId: string | null) => {
+    setSelectedItemId(targetId);
+    setLocalError(null);
+    if (targetId) {
+      const found = items.find((i) => i.id === targetId);
+      if (found) {
+        setName(found.name);
+        setSymbol(found.symbol);
+        const upperHex = found.colorHex.toUpperCase();
+        setColorHex(upperHex);
+        setCustomHexDraft(upperHex);
+        return;
+      }
     }
-  }, [modalKind]);
+    const defaultHex = isContext ? "#E5B842" : "#14B8A6";
+    setName("");
+    setSymbol("");
+    setColorHex(defaultHex);
+    setCustomHexDraft(defaultHex);
+  };
+
+  useEffect(() => {
+    if (!modalKind) {
+      return;
+    }
+    loadItemIntoForm(metadataModalEditId);
+  }, [modalKind, metadataModalEditId]);
 
   if (!modalKind) {
     return null;
   }
 
-  const isContext = modalKind === "context";
-  const activeColor =
-    METADATA_COLOR_CHOICES.find((c) => c.id === selectedColorId) ??
-    METADATA_COLOR_CHOICES[0];
+  const editingItem = selectedItemId
+    ? items.find((i) => i.id === selectedItemId) ?? null
+    : null;
+
+  const matchedPreset = METADATA_COLOR_CHOICES.find(
+    (c) => c.hex.toUpperCase() === colorHex.toUpperCase(),
+  );
+  const colorPresetId = matchedPreset?.id ?? "custom";
 
   const derivedSymbol = deriveMetadataSymbol(name, symbol);
   const previewLabel = name.trim() || (isContext ? "Architecture" : "Decision");
+
+  const handleApplyCustomHex = (rawValue: string) => {
+    setCustomHexDraft(rawValue);
+    const trimmed = rawValue.trim();
+    const withHash = trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+    if (/^#[0-9A-Fa-f]{6}$/.test(withHash)) {
+      setColorHex(withHash.toUpperCase());
+      setLocalError(null);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,28 +112,84 @@ export const MetadataManagerModal: React.FC = () => {
       );
       return;
     }
+    if (!/^#[0-9A-Fa-f]{6}$/.test(colorHex)) {
+      setLocalError("Enter a valid 6-digit hex color such as #3B82F6");
+      return;
+    }
 
     setIsSubmitting(true);
     setLocalError(null);
     try {
       const finalSymbol = deriveMetadataSymbol(trimmedName, symbol);
-      if (isContext) {
+      const upperHex = colorHex.toUpperCase();
+
+      if (editingItem) {
+        if (isContext) {
+          await updateContextItem(
+            {
+              id: editingItem.id,
+              name: trimmedName,
+              symbol: finalSymbol,
+              colorPreset: colorPresetId,
+              colorHex: upperHex,
+              sortOrder: editingItem.sortOrder,
+            },
+            activeProjectId,
+            activeCategoryId,
+          );
+        } else {
+          await updateEntryTypeItem(
+            {
+              id: editingItem.id,
+              name: trimmedName,
+              symbol: finalSymbol,
+              colorPreset: colorPresetId,
+              colorHex: upperHex,
+              sortOrder: editingItem.sortOrder,
+            },
+            activeProjectId,
+            activeCategoryId,
+          );
+        }
+      } else if (isContext) {
         await createAndSelectContext({
           projectId: activeProjectId,
           name: trimmedName,
           symbol: finalSymbol,
-          colorPreset: activeColor.id,
-          colorHex: activeColor.hex,
+          colorPreset: colorPresetId,
+          colorHex: upperHex,
         });
       } else {
         await createAndSelectEntryType({
           projectId: activeProjectId,
           name: trimmedName,
           symbol: finalSymbol,
-          colorPreset: activeColor.id,
-          colorHex: activeColor.hex,
+          colorPreset: colorPresetId,
+          colorHex: upperHex,
         });
       }
+    } catch (err) {
+      setLocalError(extractErrorMessage(err));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDeleteCurrent = async () => {
+    if (!editingItem || isSubmitting) {
+      return;
+    }
+    setIsSubmitting(true);
+    setLocalError(null);
+    try {
+      const deletedId = editingItem.id;
+      if (isContext) {
+        await deleteContextItem(deletedId, activeProjectId, activeCategoryId);
+      } else {
+        await deleteEntryTypeItem(deletedId, activeProjectId, activeCategoryId);
+      }
+      const remaining = items.filter((i) => i.id !== deletedId);
+      loadItemIntoForm(remaining[0]?.id ?? null);
     } catch (err) {
       setLocalError(extractErrorMessage(err));
     } finally {
@@ -96,15 +201,20 @@ export const MetadataManagerModal: React.FC = () => {
     <div className="modal-backdrop" onClick={closeMetadataModal}>
       <div
         className="modal-card"
+        style={{ maxWidth: "490px" }}
         role="dialog"
         aria-modal="true"
-        aria-label={isContext ? "Create Context" : "Create Type"}
+        aria-label={isContext ? "Customize Server Contexts" : "Customize Server Types"}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
-          <h2 className="modal-title">
-            {isContext ? "Create Context" : "Create Type"}
-          </h2>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
+            <h2 className="modal-title">
+              {isContext ? "Contexts" : "Entry Types"}
+              {activeProject ? ` · ${activeProject.name}` : ""}
+            </h2>
+            <span className="badge-green-local">SERVER ONLY</span>
+          </div>
           <button
             type="button"
             className="icon-action-btn"
@@ -116,50 +226,119 @@ export const MetadataManagerModal: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit}>
-          <div className="modal-body">
+          <div className="modal-body" style={{ gap: "12px" }}>
+            <div className="form-field">
+              <span className="form-label">
+                {isContext
+                  ? "Select Context to customize or create new (only affects this server)"
+                  : "Select Type to customize or create new (only affects this server)"}
+              </span>
+              <div className="metadata-item-strip">
+                {items.map((item) => {
+                  const isActive = selectedItemId === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`metadata-strip-pill ${isActive ? "is-selected" : ""}`}
+                      style={{
+                        backgroundColor: hexToRgba(
+                          item.colorHex,
+                          isActive ? 0.24 : 0.12,
+                        ),
+                        borderColor: hexToRgba(
+                          item.colorHex,
+                          isActive ? 0.85 : 0.35,
+                        ),
+                        color: item.colorHex,
+                      }}
+                      onClick={() => loadItemIntoForm(item.id)}
+                    >
+                      <span>{item.symbol}</span>
+                      <span>{item.name}</span>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  className={`metadata-strip-pill is-new ${selectedItemId === null ? "is-selected" : ""}`}
+                  onClick={() => loadItemIntoForm(null)}
+                >
+                  <PlusIcon size={11} />
+                  <span>New</span>
+                </button>
+              </div>
+            </div>
+
             {localError && <div className="form-error">{localError}</div>}
 
-            <div className="form-field">
-              <label className="form-label" htmlFor="meta_name_input">
-                {isContext ? "Context Name" : "Type Name"}
-              </label>
-              <input
-                id="meta_name_input"
-                type="text"
-                className="form-input"
-                placeholder={isContext ? "Architecture, Client, Sprint" : "Milestone, Decision, Question"}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoFocus
-              />
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 112px",
+                gap: "10px",
+              }}
+            >
+              <div className="form-field">
+                <label className="form-label" htmlFor="meta_name_input">
+                  {isContext ? "Context Name" : "Type Name"}
+                </label>
+                <input
+                  id="meta_name_input"
+                  type="text"
+                  className="form-input"
+                  placeholder={
+                    isContext
+                      ? "Architecture, Client, Sprint"
+                      : "Milestone, Decision, Question"
+                  }
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  autoFocus
+                />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label" htmlFor="meta_symbol_input">
+                  Symbol
+                </label>
+                <input
+                  id="meta_symbol_input"
+                  type="text"
+                  className="form-input"
+                  maxLength={4}
+                  placeholder="Auto"
+                  value={symbol}
+                  onChange={(e) => setSymbol(e.target.value)}
+                />
+              </div>
             </div>
 
             <div className="form-field">
-              <label className="form-label" htmlFor="meta_symbol_input">
-                Symbol (Optional)
-              </label>
-              <input
-                id="meta_symbol_input"
-                type="text"
-                className="form-input"
-                maxLength={4}
-                placeholder="Otherwise generated from name"
-                value={symbol}
-                onChange={(e) => setSymbol(e.target.value)}
-              />
-            </div>
-
-            <div className="form-field">
-              <span className="form-label">Color</span>
+              <span className="form-label">Color (Presets or Custom Hex)</span>
               <div className="color-preset-grid">
                 {METADATA_COLOR_CHOICES.map((choice) => {
-                  const selected = choice.id === selectedColorId;
+                  const selected =
+                    colorHex.toUpperCase() === choice.hex.toUpperCase();
                   return (
                     <button
                       key={choice.id}
                       type="button"
                       className={`color-preset-card ${selected ? "is-selected" : ""}`}
-                      onClick={() => setSelectedColorId(choice.id)}
+                      style={
+                        selected
+                          ? {
+                              borderColor: choice.hex,
+                              backgroundColor: hexToRgba(choice.hex, 0.16),
+                            }
+                          : undefined
+                      }
+                      onClick={() => {
+                        const upper = choice.hex.toUpperCase();
+                        setColorHex(upper);
+                        setCustomHexDraft(upper);
+                        setLocalError(null);
+                      }}
                     >
                       <span
                         className="color-swatch-dot"
@@ -170,20 +349,82 @@ export const MetadataManagerModal: React.FC = () => {
                   );
                 })}
               </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  marginTop: "6px",
+                }}
+              >
+                <label
+                  title="Pick any custom color"
+                  style={{
+                    width: "30px",
+                    height: "30px",
+                    borderRadius: "var(--radius-sm)",
+                    backgroundColor: colorHex,
+                    border: "1px solid var(--border-subtle)",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    overflow: "hidden",
+                    flexShrink: 0,
+                  }}
+                >
+                  <input
+                    type="color"
+                    aria-label="Custom hex color picker"
+                    value={
+                      /^#[0-9A-Fa-f]{6}$/.test(colorHex) ? colorHex : "#E5B842"
+                    }
+                    onChange={(e) => {
+                      const picked = e.target.value.toUpperCase();
+                      setColorHex(picked);
+                      setCustomHexDraft(picked);
+                      setLocalError(null);
+                    }}
+                    style={{
+                      opacity: 0,
+                      width: "100%",
+                      height: "100%",
+                      cursor: "pointer",
+                    }}
+                  />
+                </label>
+
+                <input
+                  type="text"
+                  className="form-input tabular-nums"
+                  style={{
+                    width: "108px",
+                    height: "30px",
+                    fontFamily: "var(--font-mono)",
+                  }}
+                  aria-label="Custom hex color code"
+                  placeholder="#E5B842"
+                  value={customHexDraft}
+                  onChange={(e) => handleApplyCustomHex(e.target.value)}
+                />
+
+                <span className="form-helper" style={{ flex: 1 }}>
+                  Pick any custom color — saved per server.
+                </span>
+              </div>
             </div>
 
             <div className="form-field">
               <span className="form-label">Live Preview</span>
               <div className="live-preview-bar">
                 <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                  Entry Badge Preview
+                  Badge &amp; Composer Pill
                 </span>
                 <span
                   className="meta-badge"
                   style={{
-                    backgroundColor: hexToRgba(activeColor.hex, 0.16),
-                    borderColor: hexToRgba(activeColor.hex, 0.45),
-                    color: activeColor.hex,
+                    backgroundColor: hexToRgba(colorHex, 0.16),
+                    borderColor: hexToRgba(colorHex, 0.45),
+                    color: colorHex,
                   }}
                 >
                   <span>{derivedSymbol}</span>
@@ -193,21 +434,40 @@ export const MetadataManagerModal: React.FC = () => {
             </div>
           </div>
 
-          <div className="modal-footer">
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={closeMetadataModal}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="btn-primary-gold"
-              disabled={isSubmitting}
-            >
-              Create and Select
-            </button>
+          <div
+            className="modal-footer"
+            style={{ justifyContent: editingItem ? "space-between" : "flex-end" }}
+          >
+            {editingItem && (
+              <button
+                type="button"
+                className="btn-danger-subtle"
+                disabled={isSubmitting}
+                onClick={() => {
+                  void handleDeleteCurrent();
+                }}
+              >
+                <TrashIcon size={13} />
+                <span>Delete</span>
+              </button>
+            )}
+
+            <div style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={closeMetadataModal}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn-primary-gold"
+                disabled={isSubmitting}
+              >
+                {editingItem ? "Save Changes" : "Create and Select"}
+              </button>
+            </div>
           </div>
         </form>
       </div>

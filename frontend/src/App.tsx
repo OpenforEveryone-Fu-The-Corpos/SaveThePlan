@@ -14,7 +14,6 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { ThemeStudioModal } from "./components/appearance/ThemeStudioModal";
 import { BackupManagerModal } from "./components/backups/BackupManagerModal";
 import { KanbanBoard } from "./components/kanban/KanbanBoard";
-import { KanbanTaskModal } from "./components/kanban/KanbanTaskModal";
 import { ProjectOverview } from "./components/overview/ProjectOverview";
 import { ProjectModal } from "./components/rail/ProjectModal";
 import { ProjectRail } from "./components/rail/ProjectRail";
@@ -82,10 +81,10 @@ export const App: React.FC = () => {
 
   const closeBackupModal = useBackupStore((s) => s.closeBackupModal);
 
+  const resetKanbanForProject = useKanbanStore((s) => s.resetForProject);
   const loadProjectTasks = useKanbanStore((s) => s.loadProjectTasks);
   const loadProjectColumnsOnly = useKanbanStore((s) => s.loadProjectColumnsOnly);
   const categoryFilterId = useKanbanStore((s) => s.categoryFilterId);
-  const closeTaskModal = useKanbanStore((s) => s.closeTaskModal);
 
   const securitySettings = useSecurityStore((s) => s.securitySettings);
   const initializeSecurity = useSecurityStore((s) => s.initializeSecurity);
@@ -153,13 +152,18 @@ export const App: React.FC = () => {
   ]);
 
   useEffect(() => {
-    if (activeProjectId && !isAppLocked) {
+    if (isAppLocked) {
+      return;
+    }
+    resetKanbanForProject(activeProjectId);
+    if (activeProjectId) {
       void loadProjectMetadata(activeProjectId);
       void loadProjectColumnsOnly(activeProjectId);
     }
   }, [
     activeProjectId,
     isAppLocked,
+    resetKanbanForProject,
     loadProjectMetadata,
     loadProjectColumnsOnly,
   ]);
@@ -332,7 +336,6 @@ export const App: React.FC = () => {
         closeProjectModal();
         closeCategoryModal();
         closeMetadataModal();
-        closeTaskModal();
         closeThemeStudio();
         closeBackupModal();
         closeSecurityModal();
@@ -352,7 +355,6 @@ export const App: React.FC = () => {
     closeProjectModal,
     closeCategoryModal,
     closeMetadataModal,
-    closeTaskModal,
     closeThemeStudio,
     closeBackupModal,
     closeSecurityModal,
@@ -398,7 +400,6 @@ export const App: React.FC = () => {
             <KanbanBoard isStandaloneWindow={true} />
           </main>
         </div>
-        <KanbanTaskModal />
         <FluentContextMenu />
         <ConfirmDeleteModal />
         <PointerDragGhost />
@@ -437,7 +438,6 @@ export const App: React.FC = () => {
       <ProjectModal />
       <CategoryModal />
       <MetadataManagerModal />
-      <KanbanTaskModal />
       <GlobalSearchModal />
       <ThemeStudioModal />
       <BackupManagerModal />

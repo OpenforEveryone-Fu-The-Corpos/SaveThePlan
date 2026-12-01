@@ -1,5 +1,14 @@
 # SaveThePlan Patch Notes
 
+## Update 1.2.0
+
+Weniger Fenster, schnellere Klicks und eigene Farben pro Server.
+
+* **Projektplan mit einem Klick**: Beim Drüberfahren über einen Eintrag erscheint oben ein kompakter Knopf. Ein Klick fügt ihn direkt hinzu, über den Pfeil wählst du sofort Planned, In Progress, Done oder eigene Spalten. Das große Fenster ist komplett weg.
+* **Schlankes Statusmenü statt dunklem Balken**: Verknüpfte Einträge zeigen oben nur noch einen kleinen farbigen Statusknopf mit Dropdown zum Wechseln oder Entfernen.
+* **Direkt im Board schreiben**: Neue Aufgaben und Änderungen passieren ohne Popup direkt in den Spalten und Karten. Jeder Server hat seinen eigenen Projektplan.
+* **Eigene Farben für Context und Type**: Im Eingabebereich siehst du die Farben direkt und kannst für jeden Server eigene Wunschfarben per Farbpicker oder Hexcode festlegen.
+
 ## Update 1.1.0
 
 Hey everyone, this update focuses on everyday polish, better personalization across projects, safer deletions, and two annoying Windows bugs that needed to go.

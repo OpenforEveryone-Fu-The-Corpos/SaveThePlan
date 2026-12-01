@@ -10,6 +10,7 @@
 
 //! SQLite connection setup, V1 to V2 schema migration runner, and FTS5 runtime verification.
 
+use crate::db::metadata_repo::seed_default_metadata_for_project;
 use crate::error::AppError;
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -18,7 +19,7 @@ use std::path::Path;
 use uuid::Uuid;
 
 const SCHEMA_SQL: &str = include_str!("../../sql/schema.sql");
-const TARGET_SCHEMA_USER_VERSION: i64 = 3;
+const TARGET_SCHEMA_USER_VERSION: i64 = 4;
 
 pub fn open_database(db_path: &Path) -> Result<Connection, AppError> {
     if let Some(parent) = db_path.parent() {
@@ -43,6 +44,11 @@ pub fn initialize_connection(conn: &mut Connection) -> Result<(), AppError> {
     conn.execute_batch("PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY;")?;
 
     let has_existing_projects = table_exists(conn, "projects")?;
+    let pre_migration_version: i64 = if has_existing_projects {
+        conn.query_row("PRAGMA user_version", [], |r| r.get(0))?
+    } else {
+        0
+    };
     if has_existing_projects {
         migrate_existing_database_to_v2(conn)?;
     }
@@ -51,6 +57,11 @@ pub fn initialize_connection(conn: &mut Connection) -> Result<(), AppError> {
 
     /* Ensure every existing project has at least one Kanban column */
     seed_missing_default_kanban_columns(conn)?;
+
+    /* V4 migration: seed per-server Contexts and Entry Types and remap legacy global refs */
+    if has_existing_projects && pre_migration_version < 4 {
+        seed_missing_default_metadata(conn)?;
+    }
 
     conn.execute_batch(&format!(
         "PRAGMA foreign_keys = ON; PRAGMA user_version = {TARGET_SCHEMA_USER_VERSION};"
@@ -273,6 +284,35 @@ fn migrate_existing_database_to_v2(conn: &mut Connection) -> Result<(), AppError
     Ok(())
 }
 
+fn seed_missing_default_metadata(conn: &Connection) -> Result<(), AppError> {
+    if !table_exists(conn, "projects")?
+        || !table_exists(conn, "contexts")?
+        || !table_exists(conn, "entry_types")?
+    {
+        return Ok(());
+    }
+
+    let project_ids: Vec<String> = {
+        let mut stmt = conn.prepare("SELECT id FROM projects")?;
+        let mapped = stmt.query_map([], |r| r.get(0))?;
+        let mut ids = Vec::new();
+        for item in mapped {
+            ids.push(item?);
+        }
+        ids
+    };
+
+    if project_ids.is_empty() {
+        return Ok(());
+    }
+
+    let now_ms = Utc::now().timestamp_millis();
+    for pid in project_ids {
+        seed_default_metadata_for_project(conn, &pid, now_ms)?;
+    }
+    Ok(())
+}
+
 pub fn seed_default_kanban_columns_for_project(
     conn: &Connection,
     project_id: &str,
@@ -469,7 +509,7 @@ mod tests {
         let user_ver: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_ver, 3);
+        assert_eq!(user_ver, 4);
 
         let cat_theme_default: i64 = conn
             .query_row(
@@ -718,6 +758,24 @@ mod tests {
             .unwrap();
         assert_eq!(prot_kept, 1);
         assert_eq!(pwd_enabled, 0);
+
+        let legacy_ctx_count: i64 = upgraded
+            .query_row(
+                "SELECT COUNT(*) FROM contexts WHERE project_id = 'proj_legacy'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(legacy_ctx_count, 4);
+
+        let legacy_type_count: i64 = upgraded
+            .query_row(
+                "SELECT COUNT(*) FROM entry_types WHERE project_id = 'proj_legacy'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(legacy_type_count, 4);
 
         drop(upgraded);
         let _ = fs::remove_dir_all(&sandbox);

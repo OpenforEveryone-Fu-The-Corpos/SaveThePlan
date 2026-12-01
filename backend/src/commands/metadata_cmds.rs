@@ -67,6 +67,18 @@ pub fn update_context_cmd(
         updated.project_id.clone(),
         None,
     );
+    emit_workspace_sync(
+        &app,
+        WorkspaceSyncScope::Entries,
+        updated.project_id.clone(),
+        None,
+    );
+    emit_workspace_sync(
+        &app,
+        WorkspaceSyncScope::Kanban,
+        updated.project_id.clone(),
+        None,
+    );
     Ok(updated)
 }
 
@@ -77,11 +89,15 @@ pub fn delete_context_cmd(
     context_id: String,
 ) -> Result<(), AppError> {
     state.ensure_unlocked()?;
-    {
+    let project_id = {
         let session = state.lock_session();
+        let existing = metadata_repo::get_context_by_id(&session.db, &context_id).ok();
         metadata_repo::delete_context(&session.db, &context_id)?;
-    }
-    emit_workspace_sync(&app, WorkspaceSyncScope::Metadata, None, None);
+        existing.and_then(|c| c.project_id)
+    };
+    emit_workspace_sync(&app, WorkspaceSyncScope::Metadata, project_id.clone(), None);
+    emit_workspace_sync(&app, WorkspaceSyncScope::Entries, project_id.clone(), None);
+    emit_workspace_sync(&app, WorkspaceSyncScope::Kanban, project_id, None);
     Ok(())
 }
 
@@ -132,6 +148,12 @@ pub fn update_entry_type_cmd(
         updated.project_id.clone(),
         None,
     );
+    emit_workspace_sync(
+        &app,
+        WorkspaceSyncScope::Entries,
+        updated.project_id.clone(),
+        None,
+    );
     Ok(updated)
 }
 
@@ -142,10 +164,13 @@ pub fn delete_entry_type_cmd(
     type_id: String,
 ) -> Result<(), AppError> {
     state.ensure_unlocked()?;
-    {
+    let project_id = {
         let session = state.lock_session();
+        let existing = metadata_repo::get_entry_type_by_id(&session.db, &type_id).ok();
         metadata_repo::delete_entry_type(&session.db, &type_id)?;
-    }
-    emit_workspace_sync(&app, WorkspaceSyncScope::Metadata, None, None);
+        existing.and_then(|t| t.project_id)
+    };
+    emit_workspace_sync(&app, WorkspaceSyncScope::Metadata, project_id.clone(), None);
+    emit_workspace_sync(&app, WorkspaceSyncScope::Entries, project_id, None);
     Ok(())
 }

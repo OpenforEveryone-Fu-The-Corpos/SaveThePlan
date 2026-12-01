@@ -10,7 +10,8 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useContextMenuStore } from "../../stores/useContextMenuStore";
-import { CheckIcon } from "../icons/LocalIcons";
+import { hexToRgba } from "../../theme/applyThemeVariables";
+import { CheckIcon, EditIcon } from "../icons/LocalIcons";
 
 export const FluentContextMenu: React.FC = () => {
   const isOpen = useContextMenuStore((s) => s.isOpen);
@@ -100,29 +101,68 @@ export const FluentContextMenu: React.FC = () => {
           {item.sectionLabel && (
             <div className="fluent-ctx-section">{item.sectionLabel}</div>
           )}
-          <button
-            type="button"
-            role="menuitem"
-            disabled={item.disabled}
-            className={`fluent-ctx-item ${item.danger ? "is-danger" : ""}`}
-            onClick={() => {
-              if (item.disabled) {
-                return;
-              }
-              closeContextMenu();
-              item.onSelect();
-            }}
-          >
-            <span className="fluent-ctx-item-left">
-              <span className="fluent-ctx-check">
-                {item.checked ? <CheckIcon size={12} /> : null}
+          <div key={item.id} className="fluent-ctx-row">
+            <button
+              type="button"
+              role="menuitem"
+              disabled={item.disabled}
+              className={`fluent-ctx-item ${item.danger ? "is-danger" : ""}`}
+              onClick={() => {
+                if (item.disabled) {
+                  return;
+                }
+                closeContextMenu();
+                item.onSelect();
+              }}
+            >
+              <span className="fluent-ctx-item-left">
+                <span className="fluent-ctx-check">
+                  {item.checked ? <CheckIcon size={12} /> : null}
+                </span>
+                {item.dotColor && (
+                  <span
+                    className="fluent-ctx-dot"
+                    style={{ backgroundColor: item.dotColor }}
+                  />
+                )}
+                {item.badgeSymbol && (
+                  <span
+                    className="fluent-ctx-symbol"
+                    style={
+                      item.dotColor
+                        ? {
+                            color: item.dotColor,
+                            backgroundColor: hexToRgba(item.dotColor, 0.16),
+                            borderColor: hexToRgba(item.dotColor, 0.38),
+                          }
+                        : undefined
+                    }
+                  >
+                    {item.badgeSymbol}
+                  </span>
+                )}
+                <span>{item.label}</span>
               </span>
-              <span>{item.label}</span>
-            </span>
-            {item.shortcut && (
-              <span className="fluent-ctx-shortcut">{item.shortcut}</span>
+              {item.shortcut && (
+                <span className="fluent-ctx-shortcut">{item.shortcut}</span>
+              )}
+            </button>
+            {item.secondaryAction && (
+              <button
+                type="button"
+                className="fluent-ctx-secondary-btn"
+                title={item.secondaryAction.title}
+                aria-label={item.secondaryAction.title}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeContextMenu();
+                  item.secondaryAction?.onClick();
+                }}
+              >
+                <EditIcon size={12} />
+              </button>
             )}
-          </button>
+          </div>
         </React.Fragment>
       ))}
     </div>

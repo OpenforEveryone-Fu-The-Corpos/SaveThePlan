@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useEffect, useMemo, useRef } from "react";
+import { extractErrorMessage } from "../../ipc/tauriClient";
 import { useDeleteConfirmStore } from "../../stores/useDeleteConfirmStore";
 import { useKanbanStore } from "../../stores/useKanbanStore";
 import { useProjectStore } from "../../stores/useProjectStore";
@@ -39,13 +40,21 @@ export const EntryList: React.FC<EntryListProps> = ({
   const deleteEntry = useStreamStore((s) => s.deleteEntry);
   const switchEntryTaskColumn = useStreamStore((s) => s.switchEntryTaskColumn);
   const linkEntryToTask = useStreamStore((s) => s.linkEntryToTask);
+  const refreshActiveCategoryStream = useStreamStore(
+    (s) => s.refreshActiveCategoryStream,
+  );
   const setActiveTopicFilter = useStreamStore((s) => s.setActiveTopicFilter);
   const revealAttachment = useStreamStore((s) => s.revealAttachment);
 
   const selectCategoryByName = useProjectStore((s) => s.selectCategoryByName);
-  const kanbanColumns = useKanbanStore((s) => s.columns);
-  const openPromoteEntryModal = useKanbanStore((s) => s.openPromoteEntryModal);
+  const setStageMode = useProjectStore((s) => s.setStageMode);
+  const kanbanLoadedProjectId = useKanbanStore((s) => s.loadedProjectId);
+  const rawKanbanColumns = useKanbanStore((s) => s.columns);
+  const promoteEntryToKanban = useKanbanStore((s) => s.promoteEntryToKanban);
   const requestDeleteConfirm = useDeleteConfirmStore((s) => s.requestDeleteConfirm);
+
+  const kanbanColumns =
+    kanbanLoadedProjectId === projectId ? rawKanbanColumns : [];
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -146,13 +155,21 @@ export const EntryList: React.FC<EntryListProps> = ({
               bodyMarkdown,
             })
           }
-          onPromoteToKanban={() => openPromoteEntryModal(entry)}
+          onPromoteToKanban={async (targetColumnId) => {
+            try {
+              await promoteEntryToKanban(entry, targetColumnId ?? null);
+              await refreshActiveCategoryStream(projectId, categoryId);
+            } catch (err) {
+              useStreamStore.setState({ streamError: extractErrorMessage(err) });
+            }
+          }}
           onSwitchLinkedTaskColumn={(targetColId) => {
             void switchEntryTaskColumn(entry.id, targetColId);
           }}
           onUnlinkTask={() => {
             void linkEntryToTask(entry.id, null);
           }}
+          onOpenProjectPlan={() => setStageMode("kanban")}
           onTogglePin={() => {
             void togglePinEntry(entry);
           }}

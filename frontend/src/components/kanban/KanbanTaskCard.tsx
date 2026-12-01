@@ -8,7 +8,7 @@
 // in all copies and derivative works.
 // ============================================================================
 
-import React from "react";
+import React, { useState } from "react";
 import {
   type ContextMenuEntry,
   useContextMenuStore,
@@ -23,6 +23,7 @@ import type {
   KanbanColumnRecord,
   KanbanPriority,
   KanbanTask,
+  UpdateKanbanTaskInput,
 } from "../../types/kanban";
 import type { EntryContext } from "../../types/stream";
 import type { Category } from "../../types/workspace";
@@ -42,7 +43,7 @@ interface KanbanTaskCardProps {
   categories: Category[];
   contexts: EntryContext[];
   isStandaloneWindow: boolean;
-  onEdit: (task: KanbanTask) => void;
+  onSaveEdit: (input: UpdateKanbanTaskInput) => Promise<void>;
   onChangePriority: (task: KanbanTask, priority: KanbanPriority) => void;
   onDelete: (taskId: string) => void;
   onMoveColumn: (taskId: string, targetColumnId: string) => void;
@@ -67,7 +68,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
   categories,
   contexts,
   isStandaloneWindow,
-  onEdit,
+  onSaveEdit,
   onChangePriority,
   onDelete,
   onMoveColumn,
@@ -76,6 +77,51 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
 }) => {
   const openContextMenu = useContextMenuStore((s) => s.openContextMenu);
   const hoverTarget = useDragStore((s) => s.hoverTarget);
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [draftTitle, setDraftTitle] = useState(task.title);
+  const [draftDesc, setDraftDesc] = useState(task.description);
+  const [draftColumnId, setDraftColumnId] = useState(task.columnId);
+  const [draftPriority, setDraftPriority] = useState<KanbanPriority>(task.priority);
+  const [draftCategoryId, setDraftCategoryId] = useState(task.categoryId ?? "");
+  const [draftContextId, setDraftContextId] = useState(task.contextId ?? "");
+  const [saving, setSaving] = useState(false);
+
+  const beginEdit = () => {
+    setDraftTitle(task.title);
+    setDraftDesc(task.description);
+    setDraftColumnId(task.columnId);
+    setDraftPriority(task.priority);
+    setDraftCategoryId(task.categoryId ?? "");
+    setDraftContextId(task.contextId ?? "");
+    setIsEditing(true);
+  };
+
+  const submitEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanTitle = draftTitle.trim();
+    if (!cleanTitle || saving) {
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSaveEdit({
+        id: task.id,
+        columnId: draftColumnId || task.columnId,
+        categoryId: draftCategoryId || null,
+        contextId: draftContextId || null,
+        title: cleanTitle,
+        description: draftDesc,
+        priority: draftPriority,
+        position: task.position,
+      });
+      setIsEditing(false);
+    } catch {
+      /* Error is reported by board banner */
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const matchedCategory = task.categoryId
     ? categories.find((c) => c.id === task.categoryId) ?? null
@@ -98,7 +144,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
       {
         id: "edit_task",
         label: "Edit Task",
-        onSelect: () => onEdit(task),
+        onSelect: beginEdit,
       },
       {
         id: "copy_task_title",
@@ -154,6 +200,123 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
     openContextMenu(x, y, items, task.title);
   };
 
+  if (isEditing) {
+    return (
+      <article
+        className="kanban-card is-editing"
+        data-no-drag="true"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            setIsEditing(false);
+          }
+        }}
+      >
+        <form className="kanban-inline-edit" onSubmit={submitEdit}>
+          <input
+            type="text"
+            className="form-input"
+            style={{ height: "28px", fontSize: "12.5px", padding: "0 8px" }}
+            placeholder="Task title"
+            value={draftTitle}
+            onChange={(e) => setDraftTitle(e.target.value)}
+            autoFocus
+          />
+
+          <textarea
+            className="form-input"
+            style={{
+              minHeight: "56px",
+              padding: "6px 8px",
+              height: "auto",
+              fontSize: "11.5px",
+              resize: "vertical",
+            }}
+            placeholder="Optional notes"
+            value={draftDesc}
+            onChange={(e) => setDraftDesc(e.target.value)}
+          />
+
+          <div className="kanban-inline-edit-grid">
+            <select
+              className="composer-select"
+              aria-label="Task column"
+              value={draftColumnId}
+              onChange={(e) => setDraftColumnId(e.target.value)}
+            >
+              {allColumns.map((col) => (
+                <option key={col.id} value={col.id}>
+                  {col.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="composer-select"
+              aria-label="Task priority"
+              value={draftPriority}
+              onChange={(e) =>
+                setDraftPriority(e.target.value as KanbanPriority)
+              }
+            >
+              {PRIORITY_ORDER.map((prio) => (
+                <option key={prio} value={prio}>
+                  {PRIORITY_LABELS[prio]}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="composer-select"
+              aria-label="Task channel"
+              value={draftCategoryId}
+              onChange={(e) => setDraftCategoryId(e.target.value)}
+            >
+              <option value="">Serverwide</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  # {cat.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="composer-select"
+              aria-label="Task context"
+              value={draftContextId}
+              onChange={(e) => setDraftContextId(e.target.value)}
+            >
+              <option value="">No Context</option>
+              {contexts.map((ctx) => (
+                <option key={ctx.id} value={ctx.id}>
+                  {ctx.symbol} {ctx.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="kanban-inline-form-actions">
+            <button
+              type="button"
+              className="composer-mini-btn"
+              onClick={() => setIsEditing(false)}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-primary-gold"
+              style={{ height: "24px", padding: "0 10px", fontSize: "11.5px" }}
+              disabled={saving || !draftTitle.trim()}
+            >
+              {saving ? "Saving..." : "Save"}
+            </button>
+          </div>
+        </form>
+      </article>
+    );
+  }
+
   return (
     <article
       data-drop-kanban-task-id={task.id}
@@ -175,7 +338,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
         e.stopPropagation();
         openTaskMenuAt(e.clientX, e.clientY);
       }}
-      onDoubleClick={() => onEdit(task)}
+      onDoubleClick={beginEdit}
     >
       <div className="kanban-card-header">
         <div className="kanban-card-badges">
@@ -222,7 +385,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
             className="icon-action-btn"
             style={{ width: "22px", height: "22px" }}
             title="Edit Task"
-            onClick={() => onEdit(task)}
+            onClick={beginEdit}
           >
             <EditIcon size={12} />
           </button>
