@@ -53,6 +53,43 @@ Built by **Studio DLLusion** ([www.dllusion.com](https://www.dllusion.com), foun
   <img src="assets/dllusion-divider.svg" alt="Section divider" width="100%" />
 </p>
 
+## Visual Tour
+
+<p align="center">
+  <img src="assets/screenshots/01-stream-workspace.png" alt="SaveThePlan Stream Channels, 1-Click Project Plan Status Pills, and Colored Context/Type Composer" width="100%" />
+</p>
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/02-project-plan.png" alt="Per-Server Project Plan Kanban Board" width="100%" /><br />
+      <strong>Per-Server Project Plan (Kanban)</strong><br />
+      <sub>Custom columns, priority pills, inline task creation and editing, and optional second window</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/03-context-colors.png" alt="Per-Server Context and Type Custom Color Picker" width="100%" /><br />
+      <strong>Custom Context &amp; Type Colors per Server</strong><br />
+      <sub>Pick preset swatches or any custom hex color isolated to each server project</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/04-project-overview.png" alt="Project Overview Metrics, Markdown Notes, and Recent Activity" width="100%" /><br />
+      <strong>Project Overview &amp; Live Metrics</strong><br />
+      <sub>Atomic <code>overview.md</code> notes, task counters, and cross-channel activity feed</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/05-appearance-studio.png" alt="Appearance Studio with 20 Local Presets and Per-Server Themes" width="100%" /><br />
+      <strong>Appearance Studio (20 Presets)</strong><br />
+      <sub>Per-server or global themes with custom accent colors, density, and corner geometry</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="assets/dllusion-divider.svg" alt="Section divider" width="100%" />
+</p>
+
 <a id="architecture"></a>
 
 ## System Architecture
