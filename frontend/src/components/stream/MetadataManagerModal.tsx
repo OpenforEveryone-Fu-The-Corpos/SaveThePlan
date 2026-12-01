@@ -34,7 +34,8 @@ export const MetadataManagerModal: React.FC = () => {
   const updateEntryTypeItem = useStreamStore((s) => s.updateEntryTypeItem);
   const deleteEntryTypeItem = useStreamStore((s) => s.deleteEntryTypeItem);
 
-  const projects = useProjectStore((s) => s.projects);
+  const categories = useProjectStore((s) => s.categories);
+  const archivedCategories = useProjectStore((s) => s.archivedCategories);
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const activeCategoryId = useProjectStore((s) => s.activeCategoryId);
 
@@ -48,7 +49,10 @@ export const MetadataManagerModal: React.FC = () => {
 
   const isContext = modalKind === "context";
   const items = isContext ? contexts : entryTypes;
-  const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
+  const activeCategory =
+    categories.find((c) => c.id === activeCategoryId) ??
+    archivedCategories.find((c) => c.id === activeCategoryId) ??
+    null;
 
   const loadItemIntoForm = (targetId: string | null) => {
     setSelectedItemId(targetId);
@@ -64,7 +68,7 @@ export const MetadataManagerModal: React.FC = () => {
         return;
       }
     }
-    const defaultHex = isContext ? "#E5B842" : "#14B8A6";
+    const defaultHex = isContext ? "#D8B252" : "#4EA699";
     setName("");
     setSymbol("");
     setColorHex(defaultHex);
@@ -152,9 +156,13 @@ export const MetadataManagerModal: React.FC = () => {
             activeCategoryId,
           );
         }
+      } else if (!activeCategoryId) {
+        setLocalError("Select a text channel first");
+        return;
       } else if (isContext) {
         await createAndSelectContext({
           projectId: activeProjectId,
+          categoryId: activeCategoryId,
           name: trimmedName,
           symbol: finalSymbol,
           colorPreset: colorPresetId,
@@ -163,6 +171,7 @@ export const MetadataManagerModal: React.FC = () => {
       } else {
         await createAndSelectEntryType({
           projectId: activeProjectId,
+          categoryId: activeCategoryId,
           name: trimmedName,
           symbol: finalSymbol,
           colorPreset: colorPresetId,
@@ -212,7 +221,7 @@ export const MetadataManagerModal: React.FC = () => {
           <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
             <h2 className="modal-title">
               {isContext ? t("meta.contexts") : t("meta.entryTypes")}
-              {activeProject ? ` · ${activeProject.name}` : ""}
+              {activeCategory ? ` · #${activeCategory.name}` : ""}
             </h2>
             <span className="badge-green-local">{t("meta.serverOnly")}</span>
           </div>

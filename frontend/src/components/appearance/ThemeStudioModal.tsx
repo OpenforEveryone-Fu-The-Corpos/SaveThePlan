@@ -123,9 +123,9 @@ export const ThemeStudioModal: React.FC = () => {
 
   const filterTabs: { id: PresetFilterCategory; label: string }[] = [
     { id: "all", label: t("theme.filterAll") },
-    { id: "dark_oled", label: t("theme.filterDark") },
-    { id: "light_warm", label: t("theme.filterLight") },
-    { id: "vivid_contrast", label: t("theme.filterVivid") },
+    { id: "oled", label: t("theme.filterOled") },
+    { id: "dark", label: t("theme.filterDark") },
+    { id: "warm_dark", label: t("theme.filterWarmDark") },
   ];
 
   const densityOptions: { id: UiDensity; label: string }[] = [

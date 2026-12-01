@@ -348,11 +348,11 @@ mod tests {
     };
     use crate::db::kanban_repo::{create_kanban_task, list_kanban_tasks, move_kanban_task};
     use crate::db::links_repo::{list_incoming_backlinks_for_category, list_topics_for_project};
-    use crate::db::metadata_repo::{create_context, list_contexts_for_project};
+    use crate::db::metadata_repo::{create_context, create_entry_type, list_contexts_for_project};
     use crate::db::projects_repo::{create_project, get_project_overview_stats};
     use crate::domain::models::{
-        KanbanPriority, NewCategoryInput, NewContextInput, NewEntryInput, NewKanbanTaskInput,
-        NewProjectInput, UpdateEntryInput,
+        KanbanPriority, NewCategoryInput, NewContextInput, NewEntryInput, NewEntryTypeInput,
+        NewKanbanTaskInput, NewProjectInput, UpdateEntryInput,
     };
     use crate::storage::atomic_io::write_string_atomically;
     use std::env;
@@ -413,15 +413,29 @@ mod tests {
             &conn,
             &NewContextInput {
                 project_id: Some(project.id.clone()),
+                category_id: Some(cat_general.id.clone()),
                 name: "Hardening".to_string(),
                 symbol: "@".to_string(),
                 color_preset: "gold".to_string(),
-                color_hex: "#FFD700".to_string(),
+                color_hex: "#D8BF6B".to_string(),
             },
         )
         .unwrap();
         let all_contexts = list_contexts_for_project(&conn, &project.id).unwrap();
-        assert_eq!(all_contexts.len(), 5);
+        assert_eq!(all_contexts.len(), 1);
+
+        let custom_type = create_entry_type(
+            &conn,
+            &NewEntryTypeInput {
+                project_id: Some(project.id.clone()),
+                category_id: Some(cat_general.id.clone()),
+                name: "Decision".to_string(),
+                symbol: "*".to_string(),
+                color_preset: "emerald".to_string(),
+                color_hex: "#4A9E73".to_string(),
+            },
+        )
+        .unwrap();
 
         let entry_one = create_entry(
             &mut conn,
@@ -429,7 +443,7 @@ mod tests {
                 project_id: project.id.clone(),
                 category_id: cat_general.id.clone(),
                 context_id: Some(custom_ctx.id.clone()),
-                entry_type_id: Some("type_decision".to_string()),
+                entry_type_id: Some(custom_type.id.clone()),
                 body_markdown:
                     "Finalized [[Security Design]] blueprint and [[Future Roadmap]] for #encryption #offline_vault"
                         .to_string(),
@@ -481,7 +495,7 @@ mod tests {
             &UpdateEntryInput {
                 id: entry_one.id.clone(),
                 context_id: Some(custom_ctx.id.clone()),
-                entry_type_id: Some("type_decision".to_string()),
+                entry_type_id: Some(custom_type.id.clone()),
                 body_markdown:
                     "Updated [[Security Design]] specification with BLAKE3 snapshot verification #blake3_verified"
                         .to_string(),

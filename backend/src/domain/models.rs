@@ -226,6 +226,7 @@ pub struct UpdateCategoryInput {
 pub struct EntryContext {
     pub id: String,
     pub project_id: Option<String>,
+    pub category_id: Option<String>,
     pub name: String,
     pub symbol: String,
     pub color_preset: String,
@@ -238,7 +239,10 @@ pub struct EntryContext {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewContextInput {
+    #[serde(default)]
     pub project_id: Option<String>,
+    #[serde(default)]
+    pub category_id: Option<String>,
     pub name: String,
     pub symbol: String,
     pub color_preset: String,
@@ -261,6 +265,7 @@ pub struct UpdateContextInput {
 pub struct EntryType {
     pub id: String,
     pub project_id: Option<String>,
+    pub category_id: Option<String>,
     pub name: String,
     pub symbol: String,
     pub color_preset: String,
@@ -273,7 +278,10 @@ pub struct EntryType {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewEntryTypeInput {
+    #[serde(default)]
     pub project_id: Option<String>,
+    #[serde(default)]
+    pub category_id: Option<String>,
     pub name: String,
     pub symbol: String,
     pub color_preset: String,

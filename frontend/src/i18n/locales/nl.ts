@@ -174,10 +174,10 @@ export const nl: TranslationDict = {
   "deleteConfirm.decoyNodeConfirm": "Bestanden verwijderen",
 
   "theme.title": "Weergave en kleuren",
-  "theme.filterAll": "Alle 20",
-  "theme.filterDark": "Donker & OLED",
-  "theme.filterLight": "Licht & Warm",
-  "theme.filterVivid": "Helder & Contrast",
+  "theme.filterAll": "Alle 34",
+  "theme.filterOled": "OLED",
+  "theme.filterDark": "Donker",
+  "theme.filterWarmDark": "Warm donker",
   "theme.densityCompact": "Compact",
   "theme.densityNormal": "Normaal",
   "theme.densitySpacious": "Ruim",
@@ -319,7 +319,7 @@ export const nl: TranslationDict = {
 
   "meta.contexts": "Contexten",
   "meta.entryTypes": "Berichttypen",
-  "meta.serverOnly": "ALLEEN DEZE SERVER",
+  "meta.serverOnly": "ALLEEN DIT KANAAL",
   "meta.selectContextHint": "Kies een context om te bewerken of maak een nieuwe (alleen deze server)",
   "meta.selectTypeHint": "Kies een type om te bewerken of maak een nieuwe (alleen deze server)",
   "meta.contextName": "Contextnaam",

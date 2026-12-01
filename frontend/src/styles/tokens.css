@@ -22,20 +22,20 @@
   --bg-elevated: #252830;
   --bg-input: #292C35;
 
-  --text-primary: #F4F5F7;
+  --text-primary: #EBEDF2;
   --text-secondary: #B8BDC7;
   --text-muted: #858B98;
   --border-subtle: #2E323C;
 
   /* Warm gold SaveThePlan signature accent */
-  --accent: #E5B842;
-  --accent-soft: rgba(229, 184, 66, 0.16);
-  --accent-border: rgba(229, 184, 66, 0.44);
+  --accent: #D8B252;
+  --accent-soft: rgba(216, 178, 82, 0.16);
+  --accent-border: rgba(216, 178, 82, 0.44);
   --accent-contrast: #121316;
 
-  --success: #2DC770;
-  --warning: #F0B232;
-  --danger: #F23F43;
+  --success: #4EA373;
+  --warning: #D4A24C;
+  --danger: #D4666B;
 
   /* Surface and accent gradients */
   --grad-topbar: linear-gradient(90deg, #111215 0%, #201D17 55%, #111215 100%);

@@ -12,6 +12,7 @@
 
 use crate::db::categories_repo::get_category_by_id;
 use crate::db::entries_repo::get_entry_by_id;
+use crate::db::metadata_repo::get_context_by_id;
 use crate::db::projects_repo::get_project_by_id;
 use crate::domain::models::{
     validate_hex_color, validate_non_empty_trimmed, Entry, KanbanColumn, KanbanPriority,
@@ -435,6 +436,20 @@ pub fn create_kanban_task(
         }
     }
 
+    let clean_context_id = match &input.context_id {
+        Some(raw) if !raw.trim().is_empty() => {
+            let trimmed = raw.trim();
+            let ctx = get_context_by_id(conn, trimmed)?;
+            if ctx.project_id.as_deref() != Some(project.id.as_str()) {
+                return Err(AppError::Validation(
+                    "Kanban task context must belong to the same project".to_string(),
+                ));
+            }
+            Some(ctx.id)
+        }
+        _ => None,
+    };
+
     let clean_source_entry_id = match &input.source_entry_id {
         Some(raw) if !raw.trim().is_empty() => {
             let trimmed = raw.trim();
@@ -509,7 +524,7 @@ pub fn create_kanban_task(
             target_col.id,
             input.category_id,
             clean_source_entry_id,
-            input.context_id,
+            clean_context_id,
             title,
             description,
             target_col.slug,
@@ -604,6 +619,24 @@ pub fn update_kanban_task(
         }
     }
 
+    let clean_context_id = match &input.context_id {
+        Some(raw) if !raw.trim().is_empty() => {
+            let trimmed = raw.trim();
+            let ctx = get_context_by_id(conn, trimmed)?;
+            let is_unchanged_legacy_global =
+                ctx.project_id.is_none() && existing.context_id.as_deref() == Some(trimmed);
+            if ctx.project_id.as_deref() != Some(existing.project_id.as_str())
+                && !is_unchanged_legacy_global
+            {
+                return Err(AppError::Validation(
+                    "Kanban task context must belong to the same project".to_string(),
+                ));
+            }
+            Some(ctx.id)
+        }
+        _ => None,
+    };
+
     let target_col = resolve_project_column(
         conn,
         &existing.project_id,
@@ -640,7 +673,7 @@ pub fn update_kanban_task(
         params![
             target_col.id,
             input.category_id,
-            input.context_id,
+            clean_context_id,
             title,
             input.description,
             target_col.slug,
@@ -1505,6 +1538,195 @@ mod tests {
         assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
 
         let _ = fs::remove_dir(&kanban_dir);
+        drop(conn);
+        let _ = fs::remove_dir_all(&sandbox);
+    }
+
+    #[test]
+    fn validates_kanban_task_context_id_belongs_to_project_across_channels_and_serverwide_tasks() {
+        use crate::db::metadata_repo::create_context;
+        use crate::domain::models::NewContextInput;
+
+        let sandbox = env::temp_dir().join(format!("stp_kanban_ctx_{}", Uuid::new_v4()));
+        let vault_root = sandbox.join("vault");
+        let mut conn = open_database(&vault_root.join("index").join("savetheplan.db")).unwrap();
+
+        let proj_a = create_project(
+            &mut conn,
+            &vault_root,
+            &NewProjectInput {
+                name: "Kanban Alpha".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let proj_b = create_project(
+            &mut conn,
+            &vault_root,
+            &NewProjectInput {
+                name: "Kanban Beta".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let ch_a1 = create_category(
+            &mut conn,
+            &NewCategoryInput {
+                project_id: proj_a.id.clone(),
+                name: "channel one".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let ch_a2 = create_category(
+            &mut conn,
+            &NewCategoryInput {
+                project_id: proj_a.id.clone(),
+                name: "channel two".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let ch_b1 = create_category(
+            &mut conn,
+            &NewCategoryInput {
+                project_id: proj_b.id.clone(),
+                name: "beta channel".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let ctx_a1 = create_context(
+            &conn,
+            &NewContextInput {
+                project_id: Some(proj_a.id.clone()),
+                category_id: Some(ch_a1.id.clone()),
+                name: "Architecture".to_string(),
+                symbol: "@".to_string(),
+                color_preset: "indigo".to_string(),
+                color_hex: "#5865F2".to_string(),
+            },
+        )
+        .unwrap();
+        let ctx_b1 = create_context(
+            &conn,
+            &NewContextInput {
+                project_id: Some(proj_b.id.clone()),
+                category_id: Some(ch_b1.id.clone()),
+                name: "Beta Context".to_string(),
+                symbol: "!".to_string(),
+                color_preset: "amber".to_string(),
+                color_hex: "#F59E0B".to_string(),
+            },
+        )
+        .unwrap();
+
+        /* Global context and cross-project context are rejected on create */
+        assert!(create_kanban_task(
+            &mut conn,
+            &NewKanbanTaskInput {
+                project_id: proj_a.id.clone(),
+                column_id: None,
+                category_id: Some(ch_a1.id.clone()),
+                source_entry_id: None,
+                context_id: Some("ctx_architecture".to_string()),
+                title: "Global ref rejected".to_string(),
+                description: None,
+                status: None,
+                priority: None,
+            },
+        )
+        .is_err());
+        assert!(create_kanban_task(
+            &mut conn,
+            &NewKanbanTaskInput {
+                project_id: proj_a.id.clone(),
+                column_id: None,
+                category_id: Some(ch_a1.id.clone()),
+                source_entry_id: None,
+                context_id: Some(ctx_b1.id.clone()),
+                title: "Cross-project ref rejected".to_string(),
+                description: None,
+                status: None,
+                priority: None,
+            },
+        )
+        .is_err());
+
+        /* Serverwide task (category_id: None) and cross-channel task within same project succeed */
+        let serverwide_task = create_kanban_task(
+            &mut conn,
+            &NewKanbanTaskInput {
+                project_id: proj_a.id.clone(),
+                column_id: None,
+                category_id: None,
+                source_entry_id: None,
+                context_id: Some(ctx_a1.id.clone()),
+                title: "Serverwide task with channel context".to_string(),
+                description: None,
+                status: None,
+                priority: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(serverwide_task.context_id.as_deref(), Some(ctx_a1.id.as_str()));
+
+        /* Moving task to ch_a2 while keeping ctx_a1 succeeds, and empty string normalizes to None */
+        let updated_cross_ch = update_kanban_task(
+            &mut conn,
+            &UpdateKanbanTaskInput {
+                id: serverwide_task.id.clone(),
+                column_id: Some(serverwide_task.column_id.clone()),
+                category_id: Some(ch_a2.id.clone()),
+                context_id: Some(ctx_a1.id.clone()),
+                title: serverwide_task.title.clone(),
+                description: String::new(),
+                status: None,
+                priority: KanbanPriority::Normal,
+                position: 0,
+            },
+        )
+        .unwrap();
+        assert_eq!(updated_cross_ch.category_id.as_deref(), Some(ch_a2.id.as_str()));
+        assert_eq!(updated_cross_ch.context_id.as_deref(), Some(ctx_a1.id.as_str()));
+
+        /* Rejects cross-project context on update */
+        assert!(update_kanban_task(
+            &mut conn,
+            &UpdateKanbanTaskInput {
+                id: serverwide_task.id.clone(),
+                column_id: Some(serverwide_task.column_id.clone()),
+                category_id: Some(ch_a2.id.clone()),
+                context_id: Some(ctx_b1.id),
+                title: serverwide_task.title.clone(),
+                description: String::new(),
+                status: None,
+                priority: KanbanPriority::Normal,
+                position: 0,
+            },
+        )
+        .is_err());
+
+        /* Empty whitespace context_id normalizes to None */
+        let cleared = update_kanban_task(
+            &mut conn,
+            &UpdateKanbanTaskInput {
+                id: serverwide_task.id.clone(),
+                column_id: Some(serverwide_task.column_id),
+                category_id: None,
+                context_id: Some("   ".to_string()),
+                title: serverwide_task.title,
+                description: String::new(),
+                status: None,
+                priority: KanbanPriority::Normal,
+                position: 0,
+            },
+        )
+        .unwrap();
+        assert!(cleared.context_id.is_none());
+
         drop(conn);
         let _ = fs::remove_dir_all(&sandbox);
     }

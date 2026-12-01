@@ -15,6 +15,7 @@ import type { KanbanPriority } from "./kanban";
 export interface EntryContext {
   id: string;
   projectId: string | null;
+  categoryId: string | null;
   name: string;
   symbol: string;
   colorPreset: string;
@@ -26,6 +27,7 @@ export interface EntryContext {
 
 export interface NewContextInput {
   projectId: string | null;
+  categoryId: string | null;
   name: string;
   symbol: string;
   colorPreset: string;
@@ -44,6 +46,7 @@ export interface UpdateContextInput {
 export interface EntryType {
   id: string;
   projectId: string | null;
+  categoryId: string | null;
   name: string;
   symbol: string;
   colorPreset: string;
@@ -55,6 +58,7 @@ export interface EntryType {
 
 export interface NewEntryTypeInput {
   projectId: string | null;
+  categoryId: string | null;
   name: string;
   symbol: string;
   colorPreset: string;

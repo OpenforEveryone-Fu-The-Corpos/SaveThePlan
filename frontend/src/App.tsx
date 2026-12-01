@@ -48,6 +48,7 @@ import { useSettingsStore } from "./stores/useSettingsStore";
 import { useStreamStore } from "./stores/useStreamStore";
 import { useThemeStore } from "./stores/useThemeStore";
 import type { WorkspaceSyncEvent } from "./types/security";
+import { initUiZoom, resetUiZoom, stepUiZoom } from "./utils/uiZoom";
 
 export const App: React.FC = () => {
   const { t } = useI18n();
@@ -70,7 +71,8 @@ export const App: React.FC = () => {
   const closeProjectModal = useProjectStore((s) => s.closeProjectModal);
   const closeCategoryModal = useProjectStore((s) => s.closeCategoryModal);
 
-  const loadProjectMetadata = useStreamStore((s) => s.loadProjectMetadata);
+  const loadProjectContexts = useStreamStore((s) => s.loadProjectContexts);
+  const loadChannelMetadata = useStreamStore((s) => s.loadChannelMetadata);
   const refreshActiveCategoryStream = useStreamStore(
     (s) => s.refreshActiveCategoryStream,
   );
@@ -111,6 +113,7 @@ export const App: React.FC = () => {
   );
 
   useEffect(() => {
+    initUiZoom();
     void initializeTheme();
     void (async () => {
       const sec = await initializeSecurity();
@@ -165,14 +168,14 @@ export const App: React.FC = () => {
     }
     resetKanbanForProject(activeProjectId);
     if (activeProjectId) {
-      void loadProjectMetadata(activeProjectId);
+      void loadProjectContexts(activeProjectId);
       void loadProjectColumnsOnly(activeProjectId);
     }
   }, [
     activeProjectId,
     isAppLocked,
     resetKanbanForProject,
-    loadProjectMetadata,
+    loadProjectContexts,
     loadProjectColumnsOnly,
   ]);
 
@@ -267,7 +270,10 @@ export const App: React.FC = () => {
       }
 
       if (payload.scope === "metadata" && projId) {
-        void loadProjectMetadata(projId);
+        void loadProjectContexts(projId);
+        if (catId && (!payload.categoryId || payload.categoryId === catId)) {
+          void loadChannelMetadata(projId, catId);
+        }
       }
     }).then((fn) => {
       unlistenSync = fn;
@@ -317,7 +323,8 @@ export const App: React.FC = () => {
     refreshSecuritySettings,
     loadProjectTasks,
     refreshActiveCategoryStream,
-    loadProjectMetadata,
+    loadProjectContexts,
+    loadChannelMetadata,
     selectProject,
     setSuppressForSession,
     activeProjectId,
@@ -327,6 +334,33 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        if (
+          e.key === "+" ||
+          e.key === "=" ||
+          e.code === "Equal" ||
+          e.code === "NumpadAdd"
+        ) {
+          e.preventDefault();
+          void stepUiZoom(1);
+          return;
+        }
+        if (
+          e.key === "-" ||
+          e.key === "_" ||
+          e.code === "Minus" ||
+          e.code === "NumpadSubtract"
+        ) {
+          e.preventDefault();
+          void stepUiZoom(-1);
+          return;
+        }
+        if (e.key === "0" || e.code === "Digit0" || e.code === "Numpad0") {
+          e.preventDefault();
+          void resetUiZoom();
+          return;
+        }
+      }
       if (isAppLocked) {
         return;
       }

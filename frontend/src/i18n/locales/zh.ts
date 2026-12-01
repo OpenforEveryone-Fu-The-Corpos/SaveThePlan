@@ -174,10 +174,10 @@ export const zh: TranslationDict = {
   "deleteConfirm.decoyNodeConfirm": "移除文件",
 
   "theme.title": "外观与颜色",
-  "theme.filterAll": "全部 20",
-  "theme.filterDark": "深色与 OLED",
-  "theme.filterLight": "浅色与暖色",
-  "theme.filterVivid": "鲜明与高对比",
+  "theme.filterAll": "全部 34",
+  "theme.filterOled": "OLED",
+  "theme.filterDark": "深色",
+  "theme.filterWarmDark": "暖深色",
   "theme.densityCompact": "紧凑",
   "theme.densityNormal": "标准",
   "theme.densitySpacious": "宽松",
@@ -319,7 +319,7 @@ export const zh: TranslationDict = {
 
   "meta.contexts": "上下文",
   "meta.entryTypes": "记录类型",
-  "meta.serverOnly": "仅限此服务器",
+  "meta.serverOnly": "仅限此频道",
   "meta.selectContextHint": "选择要自定义的上下文或新建（仅影响此服务器）",
   "meta.selectTypeHint": "选择要自定义的类型或新建（仅影响此服务器）",
   "meta.contextName": "上下文名称",

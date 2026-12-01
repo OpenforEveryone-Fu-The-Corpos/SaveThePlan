@@ -29,16 +29,20 @@ export type MetadataModalKind = "context" | "type" | null;
 export type SideDrawerKind = "backlinks" | "pinned" | null;
 
 interface StreamStoreState {
-  loadedMetadataProjectId: string | null;
+  loadedMetadataCategoryId: string | null;
+  loadedProjectContextsProjectId: string | null;
   entries: Entry[];
   pinnedEntries: Entry[];
   backlinks: Backlink[];
   projectTopics: Topic[];
+  projectContexts: EntryContext[];
   contexts: EntryContext[];
   entryTypes: EntryType[];
 
   selectedContextId: string | null;
   selectedEntryTypeId: string | null;
+  selectedContextByCategory: Record<string, string | null>;
+  selectedEntryTypeByCategory: Record<string, string | null>;
   draftBody: string;
   stagedFilePaths: string[];
 
@@ -52,7 +56,8 @@ interface StreamStoreState {
   jumpToEntryNonce: number;
   streamError: string | null;
 
-  loadProjectMetadata: (projectId: string) => Promise<void>;
+  loadProjectContexts: (projectId: string) => Promise<void>;
+  loadChannelMetadata: (projectId: string, categoryId: string) => Promise<void>;
   loadCategoryStream: (projectId: string, categoryId: string) => Promise<void>;
   refreshActiveCategoryStream: (projectId: string, categoryId: string) => Promise<void>;
 
@@ -109,16 +114,20 @@ interface StreamStoreState {
 }
 
 export const useStreamStore = create<StreamStoreState>()((set, get) => ({
-  loadedMetadataProjectId: null,
+  loadedMetadataCategoryId: null,
+  loadedProjectContextsProjectId: null,
   entries: [],
   pinnedEntries: [],
   backlinks: [],
   projectTopics: [],
+  projectContexts: [],
   contexts: [],
   entryTypes: [],
 
   selectedContextId: null,
   selectedEntryTypeId: null,
+  selectedContextByCategory: {},
+  selectedEntryTypeByCategory: {},
   draftBody: "",
   stagedFilePaths: [],
 
@@ -132,45 +141,77 @@ export const useStreamStore = create<StreamStoreState>()((set, get) => ({
   jumpToEntryNonce: 0,
   streamError: null,
 
-  loadProjectMetadata: async (projectId: string) => {
-    const isSameProject = get().loadedMetadataProjectId === projectId;
+  loadProjectContexts: async (projectId: string) => {
+    const isSameProject = get().loadedProjectContextsProjectId === projectId;
     if (!isSameProject) {
       set({
-        loadedMetadataProjectId: projectId,
+        loadedProjectContextsProjectId: projectId,
+        projectContexts: [],
+      });
+    }
+    try {
+      const projectContexts = await tauriClient.listProjectContexts(projectId);
+      if (get().loadedProjectContextsProjectId !== projectId) {
+        return;
+      }
+      set({
+        loadedProjectContextsProjectId: projectId,
+        projectContexts,
+      });
+    } catch (err) {
+      if (get().loadedProjectContextsProjectId !== projectId) {
+        return;
+      }
+      set({ streamError: extractErrorMessage(err) });
+    }
+  },
+
+  loadChannelMetadata: async (projectId: string, categoryId: string) => {
+    const isSameChannel = get().loadedMetadataCategoryId === categoryId;
+    if (!isSameChannel) {
+      set({
+        loadedMetadataCategoryId: categoryId,
         contexts: [],
         entryTypes: [],
-        projectTopics: [],
         selectedContextId: null,
         selectedEntryTypeId: null,
       });
     }
     try {
       const [contexts, entryTypes, projectTopics] = await Promise.all([
-        tauriClient.listContexts(projectId),
-        tauriClient.listEntryTypes(projectId),
+        tauriClient.listContexts(categoryId),
+        tauriClient.listEntryTypes(categoryId),
         tauriClient.listProjectTopics(projectId),
       ]);
-      if (get().loadedMetadataProjectId !== projectId) {
+      if (get().loadedMetadataCategoryId !== categoryId) {
         return;
       }
-      const prevCtxId = get().selectedContextId;
-      const prevTypeId = get().selectedEntryTypeId;
-      set({
-        loadedMetadataProjectId: projectId,
+      const savedCtxId = get().selectedContextByCategory[categoryId] ?? null;
+      const savedTypeId = get().selectedEntryTypeByCategory[categoryId] ?? null;
+      const nextCtxId =
+        savedCtxId && contexts.some((c) => c.id === savedCtxId) ? savedCtxId : null;
+      const nextTypeId =
+        savedTypeId && entryTypes.some((t) => t.id === savedTypeId)
+          ? savedTypeId
+          : null;
+      set((state) => ({
+        loadedMetadataCategoryId: categoryId,
         contexts,
         entryTypes,
         projectTopics,
-        selectedContextId:
-          isSameProject && prevCtxId && contexts.some((c) => c.id === prevCtxId)
-            ? prevCtxId
-            : null,
-        selectedEntryTypeId:
-          isSameProject && prevTypeId && entryTypes.some((t) => t.id === prevTypeId)
-            ? prevTypeId
-            : null,
-      });
+        selectedContextId: nextCtxId,
+        selectedEntryTypeId: nextTypeId,
+        selectedContextByCategory: {
+          ...state.selectedContextByCategory,
+          [categoryId]: nextCtxId,
+        },
+        selectedEntryTypeByCategory: {
+          ...state.selectedEntryTypeByCategory,
+          [categoryId]: nextTypeId,
+        },
+      }));
     } catch (err) {
-      if (get().loadedMetadataProjectId !== projectId) {
+      if (get().loadedMetadataCategoryId !== categoryId) {
         return;
       }
       set({ streamError: extractErrorMessage(err) });
@@ -178,23 +219,66 @@ export const useStreamStore = create<StreamStoreState>()((set, get) => ({
   },
 
   loadCategoryStream: async (projectId: string, categoryId: string) => {
-    try {
-      const [entries, pinnedEntries, backlinks, projectTopics] = await Promise.all([
-        tauriClient.listEntries(categoryId),
-        tauriClient.listPinnedEntries(categoryId),
-        tauriClient.listCategoryBacklinks(categoryId),
-        tauriClient.listProjectTopics(projectId),
-      ]);
+    const isSameChannel = get().loadedMetadataCategoryId === categoryId;
+    if (!isSameChannel) {
       set({
+        loadedMetadataCategoryId: categoryId,
+        contexts: [],
+        entryTypes: [],
+        selectedContextId: null,
+        selectedEntryTypeId: null,
+      });
+    }
+    try {
+      const [
         entries,
         pinnedEntries,
         backlinks,
         projectTopics,
+        contexts,
+        entryTypes,
+      ] = await Promise.all([
+        tauriClient.listEntries(categoryId),
+        tauriClient.listPinnedEntries(categoryId),
+        tauriClient.listCategoryBacklinks(categoryId),
+        tauriClient.listProjectTopics(projectId),
+        tauriClient.listContexts(categoryId),
+        tauriClient.listEntryTypes(categoryId),
+      ]);
+      if (get().loadedMetadataCategoryId !== categoryId) {
+        return;
+      }
+      const savedCtxId = get().selectedContextByCategory[categoryId] ?? null;
+      const savedTypeId = get().selectedEntryTypeByCategory[categoryId] ?? null;
+      const nextCtxId =
+        savedCtxId && contexts.some((c) => c.id === savedCtxId) ? savedCtxId : null;
+      const nextTypeId =
+        savedTypeId && entryTypes.some((t) => t.id === savedTypeId)
+          ? savedTypeId
+          : null;
+      set((state) => ({
+        loadedMetadataCategoryId: categoryId,
+        entries,
+        pinnedEntries,
+        backlinks,
+        projectTopics,
+        contexts,
+        entryTypes,
+        selectedContextId: nextCtxId,
+        selectedEntryTypeId: nextTypeId,
+        selectedContextByCategory: {
+          ...state.selectedContextByCategory,
+          [categoryId]: nextCtxId,
+        },
+        selectedEntryTypeByCategory: {
+          ...state.selectedEntryTypeByCategory,
+          [categoryId]: nextTypeId,
+        },
         inChannelFilterQuery: "",
         activeTopicFilter: null,
         editingEntryId: null,
         streamError: null,
-      });
+      }));
     } catch (err) {
       set({ streamError: extractErrorMessage(err) });
     }
@@ -219,8 +303,28 @@ export const useStreamStore = create<StreamStoreState>()((set, get) => ({
     }
   },
 
-  setSelectedContextId: (id) => set({ selectedContextId: id }),
-  setSelectedEntryTypeId: (id) => set({ selectedEntryTypeId: id }),
+  setSelectedContextId: (id) =>
+    set((state) => {
+      const catId = state.loadedMetadataCategoryId;
+      return {
+        selectedContextId: id,
+        selectedContextByCategory: catId
+          ? { ...state.selectedContextByCategory, [catId]: id }
+          : state.selectedContextByCategory,
+      };
+    }),
+
+  setSelectedEntryTypeId: (id) =>
+    set((state) => {
+      const catId = state.loadedMetadataCategoryId;
+      return {
+        selectedEntryTypeId: id,
+        selectedEntryTypeByCategory: catId
+          ? { ...state.selectedEntryTypeByCategory, [catId]: id }
+          : state.selectedEntryTypeByCategory,
+      };
+    }),
+
   setDraftBody: (body) => set({ draftBody: body }),
 
   addStagedFilePaths: (paths) => {
@@ -264,14 +368,19 @@ export const useStreamStore = create<StreamStoreState>()((set, get) => ({
 
   createAndSelectContext: async (input: NewContextInput) => {
     const created = await tauriClient.createContext(input);
-    if (input.projectId) {
-      const contexts = await tauriClient.listContexts(input.projectId);
-      set({
+    const targetCategoryId = created.categoryId ?? input.categoryId;
+    if (targetCategoryId) {
+      const contexts = await tauriClient.listContexts(targetCategoryId);
+      set((state) => ({
         contexts,
         selectedContextId: created.id,
+        selectedContextByCategory: {
+          ...state.selectedContextByCategory,
+          [targetCategoryId]: created.id,
+        },
         metadataModalKind: null,
         metadataModalEditId: null,
-      });
+      }));
     } else {
       set({
         contexts: [...get().contexts, created],
@@ -280,13 +389,18 @@ export const useStreamStore = create<StreamStoreState>()((set, get) => ({
         metadataModalEditId: null,
       });
     }
+    const targetProjectId = created.projectId ?? input.projectId;
+    if (targetProjectId) {
+      void get().loadProjectContexts(targetProjectId);
+    }
     return created;
   },
 
   updateContextItem: async (input, projectId, activeCategoryId) => {
     const updated = await tauriClient.updateContext(input);
-    const contexts = projectId
-      ? await tauriClient.listContexts(projectId)
+    const targetCategoryId = updated.categoryId ?? activeCategoryId;
+    const contexts = targetCategoryId
+      ? await tauriClient.listContexts(targetCategoryId)
       : get().contexts.map((c) => (c.id === updated.id ? updated : c));
     set({
       contexts,
@@ -299,45 +413,60 @@ export const useStreamStore = create<StreamStoreState>()((set, get) => ({
       metadataModalKind: null,
       metadataModalEditId: null,
     });
-    if (projectId && activeCategoryId) {
-      void get().refreshActiveCategoryStream(projectId, activeCategoryId);
+    if (projectId) {
+      void get().loadProjectContexts(projectId);
+      if (activeCategoryId) {
+        void get().refreshActiveCategoryStream(projectId, activeCategoryId);
+      }
     }
     return updated;
   },
 
   deleteContextItem: async (contextId, projectId, activeCategoryId) => {
     await tauriClient.deleteContext(contextId);
-    const contexts = projectId
-      ? await tauriClient.listContexts(projectId)
+    const contexts = activeCategoryId
+      ? await tauriClient.listContexts(activeCategoryId)
       : get().contexts.filter((c) => c.id !== contextId);
-    set({
+    const nextSelected =
+      get().selectedContextId === contextId ? null : get().selectedContextId;
+    set((state) => ({
       contexts,
-      selectedContextId:
-        get().selectedContextId === contextId ? null : get().selectedContextId,
-      entries: get().entries.map((e) =>
+      selectedContextId: nextSelected,
+      selectedContextByCategory: activeCategoryId
+        ? { ...state.selectedContextByCategory, [activeCategoryId]: nextSelected }
+        : state.selectedContextByCategory,
+      entries: state.entries.map((e) =>
         e.contextId === contextId ? { ...e, contextId: null, context: null } : e,
       ),
-      pinnedEntries: get().pinnedEntries.map((e) =>
+      pinnedEntries: state.pinnedEntries.map((e) =>
         e.contextId === contextId ? { ...e, contextId: null, context: null } : e,
       ),
       metadataModalEditId:
-        get().metadataModalEditId === contextId ? null : get().metadataModalEditId,
-    });
-    if (projectId && activeCategoryId) {
-      void get().refreshActiveCategoryStream(projectId, activeCategoryId);
+        state.metadataModalEditId === contextId ? null : state.metadataModalEditId,
+    }));
+    if (projectId) {
+      void get().loadProjectContexts(projectId);
+      if (activeCategoryId) {
+        void get().refreshActiveCategoryStream(projectId, activeCategoryId);
+      }
     }
   },
 
   createAndSelectEntryType: async (input: NewEntryTypeInput) => {
     const created = await tauriClient.createEntryType(input);
-    if (input.projectId) {
-      const entryTypes = await tauriClient.listEntryTypes(input.projectId);
-      set({
+    const targetCategoryId = created.categoryId ?? input.categoryId;
+    if (targetCategoryId) {
+      const entryTypes = await tauriClient.listEntryTypes(targetCategoryId);
+      set((state) => ({
         entryTypes,
         selectedEntryTypeId: created.id,
+        selectedEntryTypeByCategory: {
+          ...state.selectedEntryTypeByCategory,
+          [targetCategoryId]: created.id,
+        },
         metadataModalKind: null,
         metadataModalEditId: null,
-      });
+      }));
     } else {
       set({
         entryTypes: [...get().entryTypes, created],
@@ -351,8 +480,9 @@ export const useStreamStore = create<StreamStoreState>()((set, get) => ({
 
   updateEntryTypeItem: async (input, projectId, activeCategoryId) => {
     const updated = await tauriClient.updateEntryType(input);
-    const entryTypes = projectId
-      ? await tauriClient.listEntryTypes(projectId)
+    const targetCategoryId = updated.categoryId ?? activeCategoryId;
+    const entryTypes = targetCategoryId
+      ? await tauriClient.listEntryTypes(targetCategoryId)
       : get().entryTypes.map((t) => (t.id === updated.id ? updated : t));
     set({
       entryTypes,
@@ -373,22 +503,26 @@ export const useStreamStore = create<StreamStoreState>()((set, get) => ({
 
   deleteEntryTypeItem: async (typeId, projectId, activeCategoryId) => {
     await tauriClient.deleteEntryType(typeId);
-    const entryTypes = projectId
-      ? await tauriClient.listEntryTypes(projectId)
+    const entryTypes = activeCategoryId
+      ? await tauriClient.listEntryTypes(activeCategoryId)
       : get().entryTypes.filter((t) => t.id !== typeId);
-    set({
+    const nextSelected =
+      get().selectedEntryTypeId === typeId ? null : get().selectedEntryTypeId;
+    set((state) => ({
       entryTypes,
-      selectedEntryTypeId:
-        get().selectedEntryTypeId === typeId ? null : get().selectedEntryTypeId,
-      entries: get().entries.map((e) =>
+      selectedEntryTypeId: nextSelected,
+      selectedEntryTypeByCategory: activeCategoryId
+        ? { ...state.selectedEntryTypeByCategory, [activeCategoryId]: nextSelected }
+        : state.selectedEntryTypeByCategory,
+      entries: state.entries.map((e) =>
         e.entryTypeId === typeId ? { ...e, entryTypeId: null, entryType: null } : e,
       ),
-      pinnedEntries: get().pinnedEntries.map((e) =>
+      pinnedEntries: state.pinnedEntries.map((e) =>
         e.entryTypeId === typeId ? { ...e, entryTypeId: null, entryType: null } : e,
       ),
       metadataModalEditId:
-        get().metadataModalEditId === typeId ? null : get().metadataModalEditId,
-    });
+        state.metadataModalEditId === typeId ? null : state.metadataModalEditId,
+    }));
     if (projectId && activeCategoryId) {
       void get().refreshActiveCategoryStream(projectId, activeCategoryId);
     }
@@ -396,7 +530,8 @@ export const useStreamStore = create<StreamStoreState>()((set, get) => ({
 
   sendEntry: async (projectId: string, categoryId: string) => {
     const { draftBody, stagedFilePaths, selectedContextId, selectedEntryTypeId } = get();
-    if (!draftBody.trim() && stagedFilePaths.length === 0) {
+    const cleanedBody = draftBody.trimEnd();
+    if (!cleanedBody.trim() && stagedFilePaths.length === 0) {
       return;
     }
 
@@ -405,7 +540,7 @@ export const useStreamStore = create<StreamStoreState>()((set, get) => ({
       categoryId,
       contextId: selectedContextId,
       entryTypeId: selectedEntryTypeId,
-      bodyMarkdown: draftBody,
+      bodyMarkdown: cleanedBody,
       attachmentSourcePaths: stagedFilePaths,
     };
 
@@ -434,7 +569,10 @@ export const useStreamStore = create<StreamStoreState>()((set, get) => ({
 
   saveEditedEntry: async (input: UpdateEntryInput) => {
     try {
-      const updated = await tauriClient.updateEntry(input);
+      const updated = await tauriClient.updateEntry({
+        ...input,
+        bodyMarkdown: input.bodyMarkdown.trimEnd(),
+      });
       const [entries, pinnedEntries, backlinks, projectTopics] = await Promise.all([
         tauriClient.listEntries(updated.categoryId),
         tauriClient.listPinnedEntries(updated.categoryId),

@@ -85,6 +85,7 @@ CREATE INDEX IF NOT EXISTS idx_categories_project_group_sort
 CREATE TABLE IF NOT EXISTS contexts (
     id TEXT PRIMARY KEY NOT NULL,
     project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+    category_id TEXT REFERENCES categories(id) ON DELETE CASCADE,
     name TEXT NOT NULL CHECK (length(trim(name)) > 0),
     symbol TEXT NOT NULL DEFAULT '@',
     color_preset TEXT NOT NULL DEFAULT 'indigo',
@@ -96,20 +97,25 @@ CREATE TABLE IF NOT EXISTS contexts (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_contexts_global_name
     ON contexts (lower(name))
-    WHERE project_id IS NULL;
+    WHERE project_id IS NULL AND category_id IS NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_contexts_project_name
     ON contexts (project_id, lower(name))
-    WHERE project_id IS NOT NULL;
+    WHERE project_id IS NOT NULL AND category_id IS NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_contexts_category_name
+    ON contexts (category_id, lower(name))
+    WHERE category_id IS NOT NULL;
 
 /* 4. Optional Entry Types */
 CREATE TABLE IF NOT EXISTS entry_types (
     id TEXT PRIMARY KEY NOT NULL,
     project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+    category_id TEXT REFERENCES categories(id) ON DELETE CASCADE,
     name TEXT NOT NULL CHECK (length(trim(name)) > 0),
     symbol TEXT NOT NULL DEFAULT '*',
     color_preset TEXT NOT NULL DEFAULT 'emerald',
-    color_hex TEXT NOT NULL DEFAULT '#23A55A' CHECK (length(color_hex) = 7 AND substr(color_hex, 1, 1) = '#'),
+    color_hex TEXT NOT NULL DEFAULT '#4A9E73' CHECK (length(color_hex) = 7 AND substr(color_hex, 1, 1) = '#'),
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
@@ -117,11 +123,15 @@ CREATE TABLE IF NOT EXISTS entry_types (
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_entry_types_global_name
     ON entry_types (lower(name))
-    WHERE project_id IS NULL;
+    WHERE project_id IS NULL AND category_id IS NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_entry_types_project_name
     ON entry_types (project_id, lower(name))
-    WHERE project_id IS NOT NULL;
+    WHERE project_id IS NOT NULL AND category_id IS NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_entry_types_category_name
+    ON entry_types (category_id, lower(name))
+    WHERE category_id IS NOT NULL;
 
 /* 5. Channel Stream Entries */
 CREATE TABLE IF NOT EXISTS entries (
@@ -382,7 +392,7 @@ CREATE TABLE IF NOT EXISTS backup_file_hashes (
     PRIMARY KEY (target_id, relative_vault_path)
 );
 
-/* 12. Appearance Engine: 20 Local Theme Presets and Live Theme Settings */
+/* 12. Appearance Engine: 34 Local Dark & OLED Theme Presets and Live Theme Settings */
 CREATE TABLE IF NOT EXISTS theme_presets (
     id TEXT PRIMARY KEY NOT NULL,
     name TEXT NOT NULL UNIQUE,
@@ -437,33 +447,47 @@ CREATE TABLE IF NOT EXISTS ambient_seed_projects (
     seeded_at INTEGER NOT NULL
 );
 
-/* Seed all 20 Local Color Presets */
+/* Seed all 34 Local Dark and OLED Color Presets */
 INSERT OR IGNORE INTO theme_presets (
     id, name, sort_order, is_high_contrast,
     bg_rail_hex, bg_sidebar_hex, bg_primary_hex, bg_elevated_hex, bg_input_hex,
     text_primary_hex, text_secondary_hex, text_muted_hex, border_subtle_hex,
     accent_hex, success_hex, warning_hex, danger_hex
 ) VALUES
-    ('discord_ash', 'Charcoal Gold Dark', 1, 0, '#111215', '#17181C', '#1D1F24', '#252830', '#292C35', '#F4F5F7', '#B8BDC7', '#858B98', '#2E323C', '#E5B842', '#2DC770', '#F0B232', '#F23F43'),
-    ('pure_oled_black', 'Pure OLED Black', 2, 0, '#000000', '#050505', '#000000', '#0D0D0F', '#121215', '#FFFFFF', '#C8CCD4', '#8A9099', '#1F2024', '#5865F2', '#2DC770', '#F5B82E', '#F5474B'),
-    ('hc_gold_black', 'High Contrast Gold on Black', 3, 1, '#000000', '#000000', '#000000', '#0F0D00', '#171400', '#FFD700', '#FFE866', '#CCB000', '#FFD700', '#FFD700', '#00FF88', '#FFAE00', '#FF4444'),
-    ('hc_ice_black', 'High Contrast Ice on Black', 4, 1, '#000000', '#000000', '#000000', '#081217', '#0D1B22', '#FFFFFF', '#7DF9FF', '#58C7CE', '#7DF9FF', '#00E5FF', '#00FF9D', '#FFE600', '#FF4D6D'),
-    ('midnight_slate', 'Midnight Slate', 5, 0, '#0B0F19', '#111827', '#182132', '#1F2A40', '#243049', '#F8FAFC', '#CBD5E1', '#94A3B8', '#2D3B55', '#38BDF8', '#22C55E', '#EAB308', '#EF4444'),
-    ('nordic_frost', 'Nordic Frost', 6, 0, '#242933', '#2E3440', '#3B4252', '#434C5E', '#4C566A', '#ECEFF4', '#E5E9F0', '#9AA5B8', '#4C566A', '#88C0D0', '#A3BE8C', '#EBCB8B', '#BF616A'),
-    ('tokyo_storm', 'Tokyo Night Storm', 7, 0, '#16161E', '#1A1B26', '#24283B', '#292E42', '#1F2335', '#C0CAF5', '#A9B1D6', '#737AA2', '#3B4261', '#7AA2F7', '#9ECE6A', '#E0AF68', '#F7768E'),
-    ('gruvbox_hearth', 'Gruvbox Hearth', 8, 0, '#1D2021', '#282828', '#32302F', '#3C3836', '#504945', '#EBDBB2', '#D5C4A1', '#A89984', '#504945', '#FABD2F', '#B8BB26', '#FE8019', '#FB4934'),
-    ('dracula_vault', 'Dracula Vault', 9, 0, '#191A21', '#21222C', '#282A36', '#343746', '#3B3F51', '#F8F8F2', '#CFD2E6', '#8B93B8', '#44475A', '#BD93F9', '#50FA7B', '#F1FA8C', '#FF5555'),
-    ('emerald_canopy', 'Emerald Canopy', 10, 0, '#091410', '#0F201A', '#152B23', '#1D392E', '#234538', '#ECFDF5', '#A7F3D0', '#6EE7B7', '#2A5243', '#10B981', '#34D399', '#FBBF24', '#F87171'),
-    ('crimson_forge', 'Crimson Forge', 11, 0, '#140A0C', '#1F1013', '#29151A', '#361C22', '#42222A', '#FFF1F2', '#FECDD3', '#FDA4AF', '#542B35', '#F43F5E', '#22C55E', '#F59E0B', '#EF4444'),
-    ('amber_terminal', 'Amber Terminal', 12, 0, '#0D0A04', '#161106', '#1E1709', '#29200D', '#332810', '#FEF3C7', '#FDE68A', '#D9A74A', '#473716', '#F59E0B', '#10B981', '#FBBF24', '#EF4444'),
-    ('cobalt_command', 'Cobalt Command', 13, 0, '#08101E', '#0E1B31', '#142542', '#1C3257', '#233D69', '#EFF6FF', '#BFDBFE', '#93C5FD', '#2D4B7E', '#3B82F6', '#22C55E', '#F59E0B', '#EF4444'),
-    ('violet_nebula', 'Violet Nebula', 14, 0, '#110B1C', '#1A112B', '#231738', '#2E1F49', '#382659', '#F5F3FF', '#DDD6FE', '#A78BFA', '#47306E', '#8B5CF6', '#34D399', '#FBBF24', '#F87171'),
-    ('graphite_mono', 'Graphite Monochrome', 15, 0, '#121212', '#1A1A1A', '#222222', '#2B2B2B', '#333333', '#F5F5F5', '#CCCCCC', '#999999', '#3D3D3D', '#E5E5E5', '#4ADE80', '#FACC15', '#F87171'),
-    ('copper_espresso', 'Copper Espresso', 16, 0, '#140F0D', '#1E1613', '#271D19', '#332621', '#3E2F29', '#FAF5F0', '#E6D5C7', '#B89F8D', '#4D3A32', '#D97742', '#4ADE80', '#FBBF24', '#F87171'),
-    ('oceanic_trench', 'Oceanic Trench', 17, 0, '#061318', '#0B1E26', '#102A35', '#163746', '#1C4456', '#ECFEFF', '#A5F3FC', '#67E8F9', '#24556B', '#06B6D4', '#10B981', '#F59E0B', '#EF4444'),
-    ('sandstone_warm', 'Sandstone Warm Light', 18, 0, '#DDD6CA', '#EAE4DA', '#F5F1EA', '#FFFFFF', '#EAE4DA', '#1F1C18', '#4A443C', '#787065', '#D4CCC0', '#B45309', '#15803D', '#B45309', '#B91C1C'),
-    ('paper_daylight', 'Paper Daylight', 19, 0, '#E2E8F0', '#F1F5F9', '#FFFFFF', '#F8FAFC', '#F1F5F9', '#0F172A', '#334155', '#64748B', '#CBD5E1', '#2563EB', '#16A34A', '#D97706', '#DC2626'),
-    ('mint_studio_light', 'Mint Studio Light', 20, 0, '#D5E6DF', '#E6F2ED', '#F6FBF9', '#FFFFFF', '#E6F2ED', '#0F2920', '#2C4F42', '#5A7D70', '#C2DBD1', '#059669', '#16A34A', '#D97706', '#DC2626');
+    ('discord_ash', 'Charcoal Gold Dark', 1, 0, '#111215', '#17181C', '#1D1F24', '#252830', '#292C35', '#EBEDF2', '#B8BDC7', '#858B98', '#2E323C', '#D8B252', '#4EA373', '#D4A24C', '#D4666B'),
+    ('pure_oled_black', 'Pure OLED Black', 2, 0, '#000000', '#050506', '#000000', '#0B0C0E', '#111216', '#E2E5EB', '#B4BAC4', '#7C828D', '#1E2026', '#606DD1', '#4E9F72', '#D4A148', '#D26065'),
+    ('hc_gold_black', 'High Contrast Gold on Black', 3, 1, '#000000', '#040402', '#000000', '#0E0C04', '#161307', '#E2CC7D', '#CFC077', '#A9954B', '#A69040', '#D8BF6B', '#58AD7C', '#D69D48', '#D96868'),
+    ('hc_ice_black', 'High Contrast Ice on Black', 4, 1, '#000000', '#020507', '#000000', '#081116', '#0D1920', '#DCEEF2', '#98CFD8', '#6AA2AC', '#5C9CA8', '#6AC4D1', '#57AD86', '#D8BE5E', '#D66B7B'),
+    ('midnight_slate', 'Midnight Slate', 5, 0, '#0B0F19', '#111827', '#182132', '#1F2A40', '#243049', '#E6ECF4', '#BFCAD8', '#8797AC', '#2D3B55', '#5FAAD0', '#4F9F72', '#CE9F45', '#CF666A'),
+    ('nordic_frost', 'Nordic Frost', 6, 0, '#242933', '#2E3440', '#3B4252', '#434C5E', '#4C566A', '#E5E9F0', '#D0D7E2', '#9AA6B8', '#4C566A', '#88B9C9', '#99B886', '#E0C287', '#DF8F95'),
+    ('tokyo_storm', 'Tokyo Night Storm', 7, 0, '#16161E', '#1A1B26', '#24283B', '#292E42', '#1F2335', '#C8D0F0', '#A4ACD0', '#7B83A8', '#3B4261', '#799CE0', '#8FB970', '#D6A764', '#D97284'),
+    ('gruvbox_hearth', 'Gruvbox Hearth', 8, 0, '#1D2021', '#282828', '#32302F', '#3C3836', '#49433F', '#E2D4AE', '#CBBBA0', '#9E907C', '#504945', '#D9A648', '#A6AF4E', '#DB8746', '#DC7468'),
+    ('dracula_vault', 'Dracula Vault', 9, 0, '#191A21', '#21222C', '#282A36', '#323544', '#3A3E50', '#E6E6E0', '#C2C5DA', '#8B93B4', '#44475A', '#A986DE', '#64B882', '#D6C976', '#D87274'),
+    ('emerald_canopy', 'Emerald Canopy', 10, 0, '#0C1512', '#111E19', '#172721', '#1E322B', '#243B33', '#DCE7E1', '#ACC4B8', '#7B988A', '#2B453B', '#6DB396', '#5AA37E', '#CFA552', '#CE6B6E'),
+    ('crimson_forge', 'Crimson Forge', 11, 0, '#140B0D', '#1D1114', '#26161A', '#311D22', '#3B2329', '#EAE0E2', '#CDB4B9', '#9E7F86', '#4A2B33', '#DF8393', '#54A176', '#D49B4A', '#D46A6E'),
+    ('amber_terminal', 'Amber Terminal', 12, 0, '#0F0C07', '#17130B', '#1F190F', '#282114', '#312819', '#EAE0C8', '#CEBC94', '#9E8B64', '#423520', '#CF9544', '#549C76', '#D9A74E', '#D16969'),
+    ('cobalt_command', 'Cobalt Command', 13, 0, '#0A111D', '#101B2E', '#16243B', '#1E2F4C', '#243859', '#E1E9F4', '#B4C6DF', '#839BBA', '#2D446B', '#72A2E0', '#54A077', '#D29A45', '#D26B6F'),
+    ('violet_nebula', 'Violet Nebula', 14, 0, '#120D1C', '#1A1328', '#221934', '#2C2142', '#35284E', '#E6E2F0', '#C3B9DA', '#9285AF', '#423261', '#A68CD9', '#58A37F', '#D2A34E', '#D46E73'),
+    ('graphite_mono', 'Graphite Monochrome', 15, 0, '#121213', '#19191B', '#212124', '#29292D', '#313136', '#E3E4E8', '#B9BBC2', '#878A93', '#3A3B42', '#C6C8CE', '#5CA479', '#CFB054', '#D16C6F'),
+    ('copper_espresso', 'Copper Espresso', 16, 0, '#14100E', '#1D1714', '#261E1A', '#302621', '#392E28', '#EAE2DA', '#CBB9AC', '#9A8476', '#473931', '#D4926B', '#5CA278', '#D2A352', '#D46F71'),
+    ('oceanic_trench', 'Oceanic Trench', 17, 0, '#081318', '#0E1D24', '#142730', '#1B333E', '#213D4A', '#DCEAEF', '#A6C8D2', '#7398A4', '#284958', '#68B7C7', '#54A07B', '#D29D48', '#D16A6E'),
+    ('oled_warm_amber', 'OLED Warm Amber', 18, 0, '#000000', '#050403', '#000000', '#0D0B08', '#14110C', '#E3DDD2', '#B8AFA1', '#827A6E', '#221E18', '#C9934B', '#589C74', '#D4A152', '#CC6462'),
+    ('oled_muted_sage', 'OLED Muted Sage', 19, 0, '#000000', '#040605', '#000000', '#090E0C', '#101714', '#DCE4DF', '#A8B8AF', '#74857C', '#1C2621', '#70B293', '#5CA37D', '#CEA052', '#C96668'),
+    ('oled_soft_slate', 'OLED Soft Slate', 20, 0, '#010203', '#05070A', '#040507', '#0C0F14', '#12161D', '#DDE2EA', '#ABB4C2', '#788291', '#1E242E', '#7FA1C8', '#549B74', '#CFA050', '#C96569'),
+    ('oled_indigo_night', 'OLED Indigo Night', 21, 0, '#000000', '#040508', '#000000', '#0A0B12', '#10121C', '#DFE2EC', '#B0B6C9', '#7B8298', '#1E2130', '#636EC0', '#559D77', '#D0A254', '#CC666B'),
+    ('oled_terracotta', 'OLED Terracotta', 22, 0, '#010101', '#060504', '#050404', '#100C0A', '#17120F', '#E5DDD6', '#BCADA3', '#86786F', '#261E1A', '#CF8D74', '#589C74', '#D19D52', '#C86360'),
+    ('oled_graphite', 'OLED Quiet Graphite', 23, 0, '#000000', '#050506', '#000000', '#0C0D0F', '#131417', '#DFDFE4', '#B2B3BA', '#7E8088', '#202226', '#9CA3AF', '#579E75', '#CCA052', '#C86668'),
+    ('oled_deep_ocean', 'OLED Deep Ocean', 24, 0, '#010304', '#04080A', '#030608', '#0A1115', '#10191F', '#D9E4E8', '#A3B8C0', '#6E858E', '#1B282F', '#6AB0BC', '#529C76', '#CFA052', '#C96568'),
+    ('oled_lavender_mist', 'OLED Lavender Mist', 25, 0, '#020103', '#060509', '#050407', '#0D0B13', '#14111D', '#E2DFEB', '#B5AFC6', '#827B96', '#221E2E', '#A390CC', '#579E79', '#CFA356', '#CA686E'),
+    ('oled_sepia_ink', 'OLED Sepia Ink', 26, 0, '#020201', '#070605', '#060504', '#100E0B', '#181510', '#E4DDD0', '#B9B0A0', '#857C6D', '#25211A', '#B59461', '#5D9B72', '#CCA054', '#C66660'),
+    ('oled_nordic_night', 'OLED Nordic Night', 27, 0, '#010203', '#05080B', '#040608', '#0B0F14', '#11171F', '#DDE3EA', '#AAB5C2', '#768290', '#1D252E', '#76A3B4', '#6E9F7C', '#CFA85C', '#C4686E'),
+    ('warm_charcoal', 'Warm Charcoal', 28, 0, '#131211', '#181715', '#1C1B1A', '#242220', '#2B2926', '#E3DFD8', '#B8B1A7', '#868076', '#33302C', '#C7A163', '#5E9F74', '#CFA052', '#CE6E6C'),
+    ('soft_moss_dark', 'Soft Moss Dark', 29, 0, '#101412', '#141A17', '#181E1B', '#202824', '#27302B', '#DCE4DF', '#AAB8AF', '#78877E', '#2D3832', '#77AE8D', '#5CA178', '#CCA154', '#CC6E6E'),
+    ('deep_plum_dusk', 'Deep Plum Dusk', 30, 0, '#120F17', '#17131D', '#1B1722', '#241F2E', '#2B2537', '#E3DFEA', '#B6AFC4', '#847D94', '#332C40', '#AB8CC6', '#5D9E7A', '#CFA258', '#CE6F75'),
+    ('slate_teal_dark', 'Slate Teal', 31, 0, '#0E1518', '#121B1E', '#162024', '#1E2B30', '#243339', '#DCE6EA', '#A7B8BF', '#758890', '#2B3A40', '#6EB1BD', '#569D78', '#CEA054', '#CE6E70'),
+    ('mocha_paper_dark', 'Mocha Paper Dark', 32, 0, '#161210', '#1C1714', '#211C19', '#2A2420', '#322B26', '#E6DDD4', '#BDB0A4', '#8A7E73', '#3A322C', '#C59161', '#5E9E75', '#CFA052', '#CE6E6A'),
+    ('ironwood_dark', 'Ironwood Dark', 33, 0, '#111317', '#16181D', '#1A1C21', '#23262D', '#2A2D35', '#DFE2E8', '#B0B6C2', '#7E8592', '#31353F', '#8BA2C2', '#599E76', '#CFA154', '#CE6E70'),
+    ('rainy_harbor_dark', 'Rainy Harbor Dark', 34, 0, '#12151B', '#161B22', '#1B2028', '#232A34', '#2A323E', '#DEE4EC', '#ADB7C5', '#7B8797', '#303946', '#7DA6C0', '#589D78', '#CEA156', '#CE6F73');
 
 /* Seed Singleton Theme Settings and Security Settings */
 INSERT OR IGNORE INTO theme_settings (
@@ -490,10 +514,10 @@ INSERT OR IGNORE INTO contexts (id, project_id, name, symbol, color_preset, colo
     ('ctx_architecture', NULL, 'Architecture', '@', 'indigo', '#5865F2', 1, 0, 0),
     ('ctx_research', NULL, 'Research', '?', 'cyan', '#06B6D4', 2, 0, 0),
     ('ctx_operations', NULL, 'Operations', '!', 'amber', '#F59E0B', 3, 0, 0),
-    ('ctx_release', NULL, 'Release', '^', 'emerald', '#23A55A', 4, 0, 0);
+    ('ctx_release', NULL, 'Release', '^', 'emerald', '#4A9E73', 4, 0, 0);
 
 INSERT OR IGNORE INTO entry_types (id, project_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at) VALUES
     ('type_note', NULL, 'Note', '#', 'slate', '#94A3B8', 1, 0, 0),
-    ('type_decision', NULL, 'Decision', '*', 'emerald', '#23A55A', 2, 0, 0),
+    ('type_decision', NULL, 'Decision', '*', 'emerald', '#4A9E73', 2, 0, 0),
     ('type_blocker', NULL, 'Blocker', '!', 'crimson', '#F23F43', 3, 0, 0),
     ('type_idea', NULL, 'Idea', '+', 'violet', '#8B5CF6', 4, 0, 0);

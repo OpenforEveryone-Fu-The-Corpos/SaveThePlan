@@ -229,6 +229,7 @@ pub fn run() {
             category_cmds::move_and_reorder_categories_cmd,
             category_cmds::delete_category_cmd,
             metadata_cmds::list_contexts_cmd,
+            metadata_cmds::list_project_contexts_cmd,
             metadata_cmds::create_context_cmd,
             metadata_cmds::update_context_cmd,
             metadata_cmds::delete_context_cmd,

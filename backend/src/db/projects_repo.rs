@@ -12,7 +12,6 @@
 
 use crate::db::connection::seed_default_kanban_columns_for_project;
 use crate::db::kanban_repo::list_kanban_columns;
-use crate::db::metadata_repo::seed_default_metadata_for_project;
 use crate::db::theme_repo::get_theme_preset_by_id;
 use crate::domain::initials::generate_project_initials;
 use crate::domain::models::{
@@ -149,7 +148,6 @@ pub fn create_project(
         ],
     )?;
     seed_default_kanban_columns_for_project(&tx, &id, now_ms)?;
-    seed_default_metadata_for_project(&tx, &id, now_ms)?;
     tx.commit()?;
 
     let created = get_project_by_id(conn, &id)?;

@@ -8,7 +8,7 @@
 // in all copies and derivative works.
 // ============================================================================
 
-import React, { useRef, useState } from "react";
+import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n";
 import {
   extractErrorMessage,
@@ -71,6 +71,32 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
   const [showFormatHelper, setShowFormatHelper] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const syncTextareaHeight = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) {
+      return;
+    }
+    const maxHeight = Math.min(
+      Math.max(260, Math.round(window.innerHeight * 0.42)),
+      420,
+    );
+    el.style.height = "auto";
+    const measured = Math.max(32, el.scrollHeight);
+    const nextHeight = Math.min(measured, maxHeight);
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = measured > maxHeight ? "auto" : "hidden";
+  }, []);
+
+  useLayoutEffect(() => {
+    syncTextareaHeight();
+  }, [draftBody, syncTextareaHeight]);
+
+  useLayoutEffect(() => {
+    const onResize = () => syncTextareaHeight();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [syncTextareaHeight]);
 
   const handleAttachFiles = async () => {
     try {

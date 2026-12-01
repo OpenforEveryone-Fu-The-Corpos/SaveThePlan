@@ -40,7 +40,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const selectCategory = useProjectStore((s) => s.selectCategory);
   const openProjectPlanWindow = useProjectStore((s) => s.openProjectPlanWindow);
 
-  const contexts = useStreamStore((s) => s.contexts);
+  const contexts = useStreamStore((s) => s.projectContexts);
 
   const columns = useKanbanStore((s) => s.columns);
   const tasks = useKanbanStore((s) => s.tasks);
@@ -100,7 +100,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       await createColumn({
         projectId: activeProjectId,
         name: trimmed,
-        colorHex: newColumnDone ? "#2DC770" : "#E5B842",
+        colorHex: newColumnDone ? "#4EA373" : "#D8B252",
         isDoneColumn: newColumnDone,
       });
       setNewColumnName("");
@@ -450,7 +450,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                 void updateColumn({
                   id: c.id,
                   name: c.name,
-                  colorHex: !c.isDoneColumn ? "#2DC770" : "#E5B842",
+                  colorHex: !c.isDoneColumn ? "#4EA373" : "#D8B252",
                   isDoneColumn: !c.isDoneColumn,
                 }).catch(reportKanbanError);
               }}

@@ -126,7 +126,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
     e.preventDefault();
     setSaving(true);
     try {
-      await onSaveEdit(editContextId, editTypeId, editBody);
+      await onSaveEdit(editContextId, editTypeId, editBody.trimEnd());
     } finally {
       setSaving(false);
     }
@@ -407,6 +407,14 @@ export const EntryCard: React.FC<EntryCardProps> = ({
     openContextMenu(e.clientX, e.clientY, items, att.originalFileName);
   };
 
+  const gutterGlyph =
+    entry.context?.symbol?.trim() ||
+    (entry.context?.name ? entry.context.name.trim().charAt(0).toUpperCase() : "") ||
+    entry.entryType?.symbol?.trim() ||
+    (entry.entryType?.name ? entry.entryType.name.trim().charAt(0).toUpperCase() : "") ||
+    "#";
+  const gutterColor = entry.context?.colorHex ?? entry.entryType?.colorHex ?? null;
+
   return (
     <article
       data-entry-id={entry.id}
@@ -416,83 +424,425 @@ export const EntryCard: React.FC<EntryCardProps> = ({
         openEntryMenuAt(e.clientX, e.clientY);
       }}
     >
-      <div className="entry-card-top">
-        <div className="entry-badges-row">
-          {entry.context && (
-            <span
-              className="entry-framed-badge"
-              style={{
-                backgroundColor: hexToRgba(entry.context.colorHex, 0.12),
-                borderColor: hexToRgba(entry.context.colorHex, 0.42),
-                color: entry.context.colorHex,
-              }}
-            >
-              <span className="entry-framed-badge-label">
-                {t("entry.contextBadgeLabel")}
-              </span>
-              <span className="entry-framed-badge-value">
-                {entry.context.name}
-              </span>
-            </span>
-          )}
-
-          {entry.entryType && (
-            <span
-              className="entry-framed-badge"
-              style={{
-                backgroundColor: hexToRgba(entry.entryType.colorHex, 0.12),
-                borderColor: hexToRgba(entry.entryType.colorHex, 0.42),
-                color: entry.entryType.colorHex,
-              }}
-            >
-              <span className="entry-framed-badge-label">
-                {t("entry.typeBadgeLabel")}
-              </span>
-              <span className="entry-framed-badge-value">
-                {entry.entryType.name}
-              </span>
-            </span>
-          )}
-
-          {entry.isPinned && (
-            <span
-              className="meta-badge"
-              style={{
-                backgroundColor: "var(--accent-soft)",
-                borderColor: "var(--accent-border)",
-                color: "var(--accent)",
-              }}
-            >
-              {t("entry.pinnedBadge")}
-            </span>
-          )}
-
-          <span className="entry-timestamp">{formattedTime}</span>
-
-          {isEdited && (
-            <span className="entry-edited-label">{t("common.edited")}</span>
-          )}
+      <div className="entry-row-layout">
+        <div
+          className="entry-gutter-badge"
+          aria-hidden="true"
+          style={
+            gutterColor
+              ? {
+                  backgroundColor: hexToRgba(gutterColor, 0.14),
+                  borderColor: hexToRgba(gutterColor, 0.42),
+                  color: gutterColor,
+                }
+              : undefined
+          }
+        >
+          {gutterGlyph}
         </div>
 
-        <div className="entry-card-top-right">
-          <div className="entry-actions-group">
-            {!entry.linkedTask && (
-              <div className="entry-plan-split">
+        <div className="entry-main-col">
+          <div className="entry-card-top">
+            <div className="entry-badges-row">
+              {entry.context && (
+                <span
+                  className="entry-framed-badge"
+                  style={{
+                    backgroundColor: hexToRgba(entry.context.colorHex, 0.12),
+                    borderColor: hexToRgba(entry.context.colorHex, 0.42),
+                    color: entry.context.colorHex,
+                  }}
+                >
+                  <span className="entry-framed-badge-label">
+                    {t("entry.contextBadgeLabel")}
+                  </span>
+                  <span className="entry-framed-badge-value">
+                    {entry.context.name}
+                  </span>
+                </span>
+              )}
+
+              {entry.entryType && (
+                <span
+                  className="entry-framed-badge"
+                  style={{
+                    backgroundColor: hexToRgba(entry.entryType.colorHex, 0.12),
+                    borderColor: hexToRgba(entry.entryType.colorHex, 0.42),
+                    color: entry.entryType.colorHex,
+                  }}
+                >
+                  <span className="entry-framed-badge-label">
+                    {t("entry.typeBadgeLabel")}
+                  </span>
+                  <span className="entry-framed-badge-value">
+                    {entry.entryType.name}
+                  </span>
+                </span>
+              )}
+
+              {entry.isPinned && (
+                <span
+                  className="meta-badge"
+                  style={{
+                    backgroundColor: "var(--accent-soft)",
+                    borderColor: "var(--accent-border)",
+                    color: "var(--accent)",
+                  }}
+                >
+                  {t("entry.pinnedBadge")}
+                </span>
+              )}
+
+              <span className="entry-timestamp">{formattedTime}</span>
+
+              {isEdited && (
+                <span className="entry-edited-label">{t("common.edited")}</span>
+              )}
+            </div>
+
+            <div className="entry-card-top-right">
+              <div className="entry-actions-group">
                 <button
                   type="button"
-                  className="entry-plan-split-main"
+                  className={`icon-action-btn ${entry.isPinned ? "is-pinned" : ""}`}
+                  title={entry.isPinned ? t("entry.unpinEntry") : t("entry.pinEntry")}
+                  onClick={onTogglePin}
+                >
+                  <PinIcon size={13} />
+                </button>
+
+                <button
+                  type="button"
+                  className="icon-action-btn"
+                  title={t("entry.editEntry")}
+                  onClick={beginEdit}
+                >
+                  <EditIcon size={13} />
+                </button>
+
+                <button
+                  type="button"
+                  className="icon-action-btn is-danger"
+                  title={t("entry.deleteEntry")}
+                  onClick={onDelete}
+                >
+                  <TrashIcon size={13} />
+                </button>
+
+                <button
+                  type="button"
+                  className="icon-action-btn"
+                  title={t("entry.moreActions")}
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    openEntryMenuAt(rect.left, rect.bottom + 4);
+                  }}
+                >
+                  <MoreHorizontalIcon size={13} />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {isEditing ? (
+            <form
+              onSubmit={submitEdit}
+              style={{ display: "flex", flexDirection: "column", gap: "6px" }}
+            >
+              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+                {(() => {
+                  const activeEditCtx = contexts.find((c) => c.id === editContextId);
+                  const activeEditType = entryTypes.find((tp) => tp.id === editTypeId);
+                  return (
+                    <>
+                      <select
+                        className="composer-select"
+                        value={editContextId ?? ""}
+                        style={
+                          activeEditCtx
+                            ? {
+                                backgroundColor: hexToRgba(activeEditCtx.colorHex, 0.14),
+                                borderColor: hexToRgba(activeEditCtx.colorHex, 0.45),
+                                color: activeEditCtx.colorHex,
+                                fontWeight: 600,
+                              }
+                            : undefined
+                        }
+                        onChange={(e) => setEditContextId(e.target.value || null)}
+                      >
+                        <option value="">{t("entry.withoutContext")}</option>
+                        {contexts.map((ctx) => (
+                          <option key={ctx.id} value={ctx.id}>
+                            {ctx.symbol} {ctx.name}
+                          </option>
+                        ))}
+                      </select>
+
+                      <select
+                        className="composer-select"
+                        value={editTypeId ?? ""}
+                        style={
+                          activeEditType
+                            ? {
+                                backgroundColor: hexToRgba(activeEditType.colorHex, 0.14),
+                                borderColor: hexToRgba(activeEditType.colorHex, 0.45),
+                                color: activeEditType.colorHex,
+                                fontWeight: 600,
+                              }
+                            : undefined
+                        }
+                        onChange={(e) => setEditTypeId(e.target.value || null)}
+                      >
+                        <option value="">{t("entry.withoutType")}</option>
+                        {entryTypes.map((tp) => (
+                          <option key={tp.id} value={tp.id}>
+                            {tp.symbol} {tp.name}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  );
+                })()}
+              </div>
+
+              <textarea
+                className="form-input"
+                style={{ minHeight: "72px", padding: "8px", height: "auto" }}
+                value={editBody}
+                onChange={(e) => setEditBody(e.target.value)}
+              />
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "6px" }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={onCancelEdit}
+                >
+                  {t("common.cancel")}
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary-gold"
+                  disabled={saving}
+                >
+                  {t("common.saveChanges")}
+                </button>
+              </div>
+            </form>
+          ) : (
+            entry.bodyMarkdown.trim().length > 0 && (
+              <div className="entry-body-content">
+                {renderEntryBodyNodes(
+                  entry.bodyMarkdown,
+                  onNavigateCategoryName,
+                  onSelectTopic,
+                )}
+              </div>
+            )
+          )}
+
+          {imageAtts.length > 0 && (
+            <div className="entry-media-grid">
+              {imageAtts.map((att) => {
+                const gIdx = lightboxGallery.findIndex((g) => g.id === att.id);
+                return (
+                  <button
+                    key={att.id}
+                    type="button"
+                    className="entry-media-thumb-btn"
+                    title={`${att.originalFileName} · ${t("entry.clickToInspect")}`}
+                    onClick={() => openLightbox(lightboxGallery, Math.max(0, gIdx))}
+                    onContextMenu={(e) => handleAttachmentContextMenu(e, att, gIdx)}
+                  >
+                    <img
+                      src={toLocalAssetUrl(att.storedVaultPath)}
+                      alt={att.originalFileName}
+                      className="entry-media-thumb-img"
+                      loading="lazy"
+                    />
+                    <span className="entry-media-caption">
+                      <span className="entry-media-caption-name">
+                        {att.originalFileName}
+                      </span>
+                      <span className="tabular-nums">
+                        {formatBytesCompact(att.byteSize)}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {videoAtts.length > 0 && (
+            <div className="entry-video-list">
+              {videoAtts.map((att) => {
+                const gIdx = lightboxGallery.findIndex((g) => g.id === att.id);
+                return (
+                  <div
+                    key={att.id}
+                    className="entry-video-card"
+                    onContextMenu={(e) => handleAttachmentContextMenu(e, att, gIdx)}
+                  >
+                    <video
+                      src={toLocalAssetUrl(att.storedVaultPath)}
+                      className="entry-video-player"
+                      controls
+                      preload="metadata"
+                      playsInline
+                    />
+                    <div className="entry-video-bar">
+                      <span
+                        style={{
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          maxWidth: "250px",
+                        }}
+                      >
+                        {att.originalFileName} · {formatBytesCompact(att.byteSize)}
+                      </span>
+                      <div style={{ display: "inline-flex", gap: "4px" }}>
+                        <button
+                          type="button"
+                          className="icon-action-btn"
+                          style={{ width: "22px", height: "22px" }}
+                          title={t("entry.expandVideo")}
+                          onClick={() =>
+                            openLightbox(lightboxGallery, Math.max(0, gIdx))
+                          }
+                        >
+                          <ExternalWindowIcon size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          className="icon-action-btn"
+                          style={{ width: "22px", height: "22px" }}
+                          title={t("entry.revealInExplorer")}
+                          onClick={() => onRevealAttachment(att.storedVaultPath)}
+                        >
+                          <FolderVaultIcon size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {audioAtts.length > 0 && (
+            <div className="entry-audio-list">
+              {audioAtts.map((att) => (
+                <div
+                  key={att.id}
+                  className="entry-audio-card"
+                  onContextMenu={(e) => handleAttachmentContextMenu(e, att, -1)}
+                >
+                  <span
+                    style={{
+                      fontSize: "11.5px",
+                      fontWeight: 600,
+                      color: "var(--text-primary)",
+                      maxWidth: "160px",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {att.originalFileName}
+                  </span>
+                  <audio
+                    src={toLocalAssetUrl(att.storedVaultPath)}
+                    className="entry-audio-player"
+                    controls
+                    preload="metadata"
+                  />
+                  <button
+                    type="button"
+                    className="icon-action-btn"
+                    style={{ width: "22px", height: "22px" }}
+                    title={t("entry.revealInExplorer")}
+                    onClick={() => onRevealAttachment(att.storedVaultPath)}
+                  >
+                    <FolderVaultIcon size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {otherAtts.length > 0 && (
+            <div className="entry-attachments-row">
+              {otherAtts.map((att) => (
+                <button
+                  key={att.id}
+                  type="button"
+                  className="attachment-chip"
+                  title={t("entry.revealInExplorer")}
+                  onClick={() => onRevealAttachment(att.storedVaultPath)}
+                  onContextMenu={(e) => handleAttachmentContextMenu(e, att, -1)}
+                >
+                  <PaperclipIcon size={12} />
+                  <span>{att.originalFileName}</span>
+                  <span className="tabular-nums" style={{ color: "var(--text-muted)" }}>
+                    ({formatBytesCompact(att.byteSize)})
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {!isEditing && (
+            entry.linkedTask ? (
+              <div className="entry-plan-footer">
+                <button
+                  type="button"
+                  className="entry-plan-dropdown-btn"
+                  title={t("entry.planStatusTooltip", {
+                    title: entry.linkedTask.title,
+                    column: entry.linkedTask.columnName,
+                  })}
+                  style={{
+                    color: entry.linkedTask.columnColorHex,
+                    borderColor: hexToRgba(entry.linkedTask.columnColorHex, 0.35),
+                    backgroundColor: hexToRgba(entry.linkedTask.columnColorHex, 0.1),
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    openLinkedPlanMenuAt(rect.left, rect.top - 6);
+                  }}
+                >
+                  <KanbanIcon size={13} />
+                  <span>{entry.linkedTask.columnName}</span>
+                  <ChevronDownIcon size={12} />
+                </button>
+
+                <button
+                  type="button"
+                  className="entry-plan-unlink-btn"
+                  onClick={onUnlinkTask}
+                >
+                  {t("entry.unlinkFromPlan")}
+                </button>
+              </div>
+            ) : (
+              <div className="entry-quick-plan-row">
+                <button
+                  type="button"
+                  className="entry-quick-plan-btn"
                   title={t("entry.addToPlanTooltip")}
                   disabled={promoting}
                   onClick={() => {
                     void handleQuickPromote(null);
                   }}
                 >
-                  <KanbanIcon size={12} />
                   <span>{promoting ? t("entry.adding") : t("entry.addToPlan")}</span>
                 </button>
                 <button
                   type="button"
-                  className="entry-plan-split-drop"
+                  className="entry-quick-plan-drop"
                   title={t("entry.choosePlanColumn")}
                   aria-label={t("entry.choosePlanColumn")}
                   disabled={promoting}
@@ -505,333 +855,10 @@ export const EntryCard: React.FC<EntryCardProps> = ({
                   <ChevronDownIcon size={11} />
                 </button>
               </div>
-            )}
-
-            <button
-              type="button"
-              className={`icon-action-btn ${entry.isPinned ? "is-pinned" : ""}`}
-              title={entry.isPinned ? t("entry.unpinEntry") : t("entry.pinEntry")}
-              onClick={onTogglePin}
-            >
-              <PinIcon size={13} />
-            </button>
-
-            <button
-              type="button"
-              className="icon-action-btn"
-              title={t("entry.editEntry")}
-              onClick={beginEdit}
-            >
-              <EditIcon size={13} />
-            </button>
-
-            <button
-              type="button"
-              className="icon-action-btn is-danger"
-              title={t("entry.deleteEntry")}
-              onClick={onDelete}
-            >
-              <TrashIcon size={13} />
-            </button>
-
-            <button
-              type="button"
-              className="icon-action-btn"
-              title={t("entry.moreActions")}
-              onClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                openEntryMenuAt(rect.left, rect.bottom + 4);
-              }}
-            >
-              <MoreHorizontalIcon size={13} />
-            </button>
-          </div>
+            )
+          )}
         </div>
       </div>
-
-      {isEditing ? (
-        <form
-          onSubmit={submitEdit}
-          style={{ display: "flex", flexDirection: "column", gap: "6px" }}
-        >
-          <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-            {(() => {
-              const activeEditCtx = contexts.find((c) => c.id === editContextId);
-              const activeEditType = entryTypes.find((tp) => tp.id === editTypeId);
-              return (
-                <>
-                  <select
-                    className="composer-select"
-                    value={editContextId ?? ""}
-                    style={
-                      activeEditCtx
-                        ? {
-                            backgroundColor: hexToRgba(activeEditCtx.colorHex, 0.14),
-                            borderColor: hexToRgba(activeEditCtx.colorHex, 0.45),
-                            color: activeEditCtx.colorHex,
-                            fontWeight: 600,
-                          }
-                        : undefined
-                    }
-                    onChange={(e) => setEditContextId(e.target.value || null)}
-                  >
-                    <option value="">{t("entry.withoutContext")}</option>
-                    {contexts.map((ctx) => (
-                      <option key={ctx.id} value={ctx.id}>
-                        {ctx.symbol} {ctx.name}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    className="composer-select"
-                    value={editTypeId ?? ""}
-                    style={
-                      activeEditType
-                        ? {
-                            backgroundColor: hexToRgba(activeEditType.colorHex, 0.14),
-                            borderColor: hexToRgba(activeEditType.colorHex, 0.45),
-                            color: activeEditType.colorHex,
-                            fontWeight: 600,
-                          }
-                        : undefined
-                    }
-                    onChange={(e) => setEditTypeId(e.target.value || null)}
-                  >
-                    <option value="">{t("entry.withoutType")}</option>
-                    {entryTypes.map((tp) => (
-                      <option key={tp.id} value={tp.id}>
-                        {tp.symbol} {tp.name}
-                      </option>
-                    ))}
-                  </select>
-                </>
-              );
-            })()}
-          </div>
-
-          <textarea
-            className="form-input"
-            style={{ minHeight: "72px", padding: "8px", height: "auto" }}
-            value={editBody}
-            onChange={(e) => setEditBody(e.target.value)}
-          />
-
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: "6px" }}>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={onCancelEdit}
-            >
-              {t("common.cancel")}
-            </button>
-            <button
-              type="submit"
-              className="btn-primary-gold"
-              disabled={saving}
-            >
-              {t("common.saveChanges")}
-            </button>
-          </div>
-        </form>
-      ) : (
-        entry.bodyMarkdown.trim().length > 0 && (
-          <div className="entry-body-content">
-            {renderEntryBodyNodes(
-              entry.bodyMarkdown,
-              onNavigateCategoryName,
-              onSelectTopic,
-            )}
-          </div>
-        )
-      )}
-
-      {imageAtts.length > 0 && (
-        <div className="entry-media-grid">
-          {imageAtts.map((att) => {
-            const gIdx = lightboxGallery.findIndex((g) => g.id === att.id);
-            return (
-              <button
-                key={att.id}
-                type="button"
-                className="entry-media-thumb-btn"
-                title={`${att.originalFileName} · ${t("entry.clickToInspect")}`}
-                onClick={() => openLightbox(lightboxGallery, Math.max(0, gIdx))}
-                onContextMenu={(e) => handleAttachmentContextMenu(e, att, gIdx)}
-              >
-                <img
-                  src={toLocalAssetUrl(att.storedVaultPath)}
-                  alt={att.originalFileName}
-                  className="entry-media-thumb-img"
-                  loading="lazy"
-                />
-                <span className="entry-media-caption">
-                  <span className="entry-media-caption-name">
-                    {att.originalFileName}
-                  </span>
-                  <span className="tabular-nums">
-                    {formatBytesCompact(att.byteSize)}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {videoAtts.length > 0 && (
-        <div className="entry-video-list">
-          {videoAtts.map((att) => {
-            const gIdx = lightboxGallery.findIndex((g) => g.id === att.id);
-            return (
-              <div
-                key={att.id}
-                className="entry-video-card"
-                onContextMenu={(e) => handleAttachmentContextMenu(e, att, gIdx)}
-              >
-                <video
-                  src={toLocalAssetUrl(att.storedVaultPath)}
-                  className="entry-video-player"
-                  controls
-                  preload="metadata"
-                  playsInline
-                />
-                <div className="entry-video-bar">
-                  <span
-                    style={{
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      maxWidth: "250px",
-                    }}
-                  >
-                    {att.originalFileName} · {formatBytesCompact(att.byteSize)}
-                  </span>
-                  <div style={{ display: "inline-flex", gap: "4px" }}>
-                    <button
-                      type="button"
-                      className="icon-action-btn"
-                      style={{ width: "22px", height: "22px" }}
-                      title={t("entry.expandVideo")}
-                      onClick={() =>
-                        openLightbox(lightboxGallery, Math.max(0, gIdx))
-                      }
-                    >
-                      <ExternalWindowIcon size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-action-btn"
-                      style={{ width: "22px", height: "22px" }}
-                      title={t("entry.revealInExplorer")}
-                      onClick={() => onRevealAttachment(att.storedVaultPath)}
-                    >
-                      <FolderVaultIcon size={12} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {audioAtts.length > 0 && (
-        <div className="entry-audio-list">
-          {audioAtts.map((att) => (
-            <div
-              key={att.id}
-              className="entry-audio-card"
-              onContextMenu={(e) => handleAttachmentContextMenu(e, att, -1)}
-            >
-              <span
-                style={{
-                  fontSize: "11.5px",
-                  fontWeight: 600,
-                  color: "var(--text-primary)",
-                  maxWidth: "160px",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {att.originalFileName}
-              </span>
-              <audio
-                src={toLocalAssetUrl(att.storedVaultPath)}
-                className="entry-audio-player"
-                controls
-                preload="metadata"
-              />
-              <button
-                type="button"
-                className="icon-action-btn"
-                style={{ width: "22px", height: "22px" }}
-                title={t("entry.revealInExplorer")}
-                onClick={() => onRevealAttachment(att.storedVaultPath)}
-              >
-                <FolderVaultIcon size={12} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {otherAtts.length > 0 && (
-        <div className="entry-attachments-row">
-          {otherAtts.map((att) => (
-            <button
-              key={att.id}
-              type="button"
-              className="attachment-chip"
-              title={t("entry.revealInExplorer")}
-              onClick={() => onRevealAttachment(att.storedVaultPath)}
-              onContextMenu={(e) => handleAttachmentContextMenu(e, att, -1)}
-            >
-              <PaperclipIcon size={12} />
-              <span>{att.originalFileName}</span>
-              <span className="tabular-nums" style={{ color: "var(--text-muted)" }}>
-                ({formatBytesCompact(att.byteSize)})
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {entry.linkedTask && !isEditing && (
-        <div className="entry-plan-footer">
-          <button
-            type="button"
-            className="entry-plan-dropdown-btn"
-            title={t("entry.planStatusTooltip", {
-              title: entry.linkedTask.title,
-              column: entry.linkedTask.columnName,
-            })}
-            style={{
-              color: entry.linkedTask.columnColorHex,
-              borderColor: hexToRgba(entry.linkedTask.columnColorHex, 0.35),
-              backgroundColor: hexToRgba(entry.linkedTask.columnColorHex, 0.1),
-            }}
-            onClick={(e) => {
-              e.stopPropagation();
-              const rect = e.currentTarget.getBoundingClientRect();
-              openLinkedPlanMenuAt(rect.left, rect.top - 6);
-            }}
-          >
-            <KanbanIcon size={13} />
-            <span>{entry.linkedTask.columnName}</span>
-            <ChevronDownIcon size={12} />
-          </button>
-
-          <button
-            type="button"
-            className="entry-plan-unlink-btn"
-            onClick={onUnlinkTask}
-          >
-            {t("entry.unlinkFromPlan")}
-          </button>
-        </div>
-      )}
     </article>
   );
 };

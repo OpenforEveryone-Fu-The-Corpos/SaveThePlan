@@ -174,10 +174,10 @@ export const tr: TranslationDict = {
   "deleteConfirm.decoyNodeConfirm": "Dosyaları Kaldır",
 
   "theme.title": "Görünüm ve Renkler",
-  "theme.filterAll": "Tümü (20)",
-  "theme.filterDark": "Koyu ve OLED",
-  "theme.filterLight": "Açık ve Sıcak",
-  "theme.filterVivid": "Canlı ve Kontrast",
+  "theme.filterAll": "Tümü (34)",
+  "theme.filterOled": "OLED",
+  "theme.filterDark": "Koyu",
+  "theme.filterWarmDark": "Sıcak Koyu",
   "theme.densityCompact": "Sıkışık",
   "theme.densityNormal": "Normal",
   "theme.densitySpacious": "Ferah",
@@ -319,7 +319,7 @@ export const tr: TranslationDict = {
 
   "meta.contexts": "Bağlamlar",
   "meta.entryTypes": "Girdi Türleri",
-  "meta.serverOnly": "SADECE BU SUNUCU",
+  "meta.serverOnly": "SADECE BU KANAL",
   "meta.selectContextHint": "Düzenlemek için seçin veya yeni oluşturun (sadece bu sunucu)",
   "meta.selectTypeHint": "Düzenlemek için seçin veya yeni oluşturun (sadece bu sunucu)",
   "meta.contextName": "Bağlam Adı",

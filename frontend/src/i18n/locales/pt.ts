@@ -174,10 +174,10 @@ export const pt: TranslationDict = {
   "deleteConfirm.decoyNodeConfirm": "Remover arquivos",
 
   "theme.title": "Aparência e cores",
-  "theme.filterAll": "Todos (20)",
-  "theme.filterDark": "Escuro e OLED",
-  "theme.filterLight": "Claro e quente",
-  "theme.filterVivid": "Vivo e contraste",
+  "theme.filterAll": "Todos (34)",
+  "theme.filterOled": "OLED",
+  "theme.filterDark": "Escuro",
+  "theme.filterWarmDark": "Escuro quente",
   "theme.densityCompact": "Compacta",
   "theme.densityNormal": "Normal",
   "theme.densitySpacious": "Espaçosa",
@@ -319,7 +319,7 @@ export const pt: TranslationDict = {
 
   "meta.contexts": "Contextos",
   "meta.entryTypes": "Tipos de entrada",
-  "meta.serverOnly": "SOMENTE ESTE SERVIDOR",
+  "meta.serverOnly": "SOMENTE ESTE CANAL",
   "meta.selectContextHint": "Selecione um contexto para personalizar ou crie novo (apenas este servidor)",
   "meta.selectTypeHint": "Selecione um tipo para personalizar ou crie novo (apenas este servidor)",
   "meta.contextName": "Nome do contexto",

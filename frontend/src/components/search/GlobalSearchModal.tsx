@@ -254,11 +254,11 @@ export const GlobalSearchModal: React.FC = () => {
                           backgroundColor:
                             hit.kind === "kanban_task"
                               ? "var(--accent-soft)"
-                              : "rgba(45, 199, 112, 0.14)",
+                              : "rgba(78, 163, 115, 0.14)",
                           borderColor:
                             hit.kind === "kanban_task"
                               ? "var(--accent-border)"
-                              : "rgba(45, 199, 112, 0.42)",
+                              : "rgba(78, 163, 115, 0.42)",
                           color:
                             hit.kind === "kanban_task"
                               ? "var(--accent)"

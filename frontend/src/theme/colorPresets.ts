@@ -11,34 +11,34 @@
 import type { ThemePreset, ThemeSettings } from "../types/appearance";
 import type { MetadataColorChoice } from "../types/stream";
 
-/* Ten selectable color cards for Context and Type creation */
+/* Ten selectable color cards for Context and Type creation (eye-friendly saturation) */
 export const METADATA_COLOR_CHOICES: MetadataColorChoice[] = [
   { id: "neutral", label: "Neutral", hex: "#94A3B8" },
-  { id: "red", label: "Red", hex: "#EF4444" },
-  { id: "orange", label: "Orange", hex: "#F97316" },
-  { id: "amber", label: "Amber", hex: "#E5B842" },
-  { id: "green", label: "Green", hex: "#22C55E" },
-  { id: "teal", label: "Teal", hex: "#14B8A6" },
-  { id: "blue", label: "Blue", hex: "#3B82F6" },
-  { id: "indigo", label: "Indigo", hex: "#6366F1" },
-  { id: "violet", label: "Violet", hex: "#8B5CF6" },
-  { id: "pink", label: "Pink", hex: "#EC4899" },
+  { id: "red", label: "Red", hex: "#D4666B" },
+  { id: "orange", label: "Orange", hex: "#D4804B" },
+  { id: "amber", label: "Amber", hex: "#D8B252" },
+  { id: "green", label: "Green", hex: "#54A077" },
+  { id: "teal", label: "Teal", hex: "#4EA699" },
+  { id: "blue", label: "Blue", hex: "#5D8AD4" },
+  { id: "indigo", label: "Indigo", hex: "#7174CE" },
+  { id: "violet", label: "Violet", hex: "#8B72CE" },
+  { id: "pink", label: "Pink", hex: "#C96895" },
 ];
 
 export const CUSTOM_ACCENT_SWATCHES: string[] = [
-  "#F0B429",
-  "#E5B842",
-  "#5865F2",
-  "#2DC770",
-  "#06B6D4",
-  "#3B82F6",
-  "#8B5CF6",
-  "#EC4899",
-  "#F43F5E",
-  "#F97316",
+  "#D9A84E",
+  "#D8B252",
+  "#636EC0",
+  "#4E9F72",
+  "#4FA3B8",
+  "#5D8AD4",
+  "#8B72CE",
+  "#C96895",
+  "#D16676",
+  "#D4804B",
 ];
 
-export type PresetFilterCategory = "all" | "dark_oled" | "light_warm" | "vivid_contrast";
+export type PresetFilterCategory = "all" | "oled" | "dark" | "warm_dark";
 
 export interface PresetCatalogMeta {
   category: Exclude<PresetFilterCategory, "all">;
@@ -47,84 +47,140 @@ export interface PresetCatalogMeta {
 
 export const PRESET_STUDIO_METADATA: Record<string, PresetCatalogMeta> = {
   discord_ash: {
-    category: "dark_oled",
-    description: "Crisp charcoal surfaces paired with warm SaveThePlan gold",
+    category: "dark",
+    description: "Crisp charcoal surfaces paired with muted warm gold",
   },
   pure_oled_black: {
-    category: "dark_oled",
+    category: "oled",
     description: "Zero luminance true black canvas built for OLED displays",
   },
   hc_gold_black: {
-    category: "vivid_contrast",
-    description: "Maximum legibility pure gold typography on pitch black",
+    category: "oled",
+    description: "High-legibility soft gold typography on true OLED black",
   },
   hc_ice_black: {
-    category: "vivid_contrast",
-    description: "Sharp glacial cyan contrast over deep black surfaces",
+    category: "oled",
+    description: "Calm glacial cyan contrast over deep OLED black surfaces",
   },
   midnight_slate: {
-    category: "dark_oled",
-    description: "Calm deep slate blues with sky blue interactive highlights",
+    category: "dark",
+    description: "Calm deep slate blues with soft sky highlights",
   },
   nordic_frost: {
-    category: "dark_oled",
+    category: "dark",
     description: "Balanced arctic slate tones inspired by northern twilight",
   },
   tokyo_storm: {
-    category: "dark_oled",
+    category: "dark",
     description: "Deep indigo night palette with soft periwinkle accents",
   },
   gruvbox_hearth: {
-    category: "light_warm",
-    description: "Earthy warm timber charcoal with golden amber highlights",
+    category: "warm_dark",
+    description: "Earthy warm timber charcoal with muted amber highlights",
   },
   dracula_vault: {
-    category: "vivid_contrast",
-    description: "Classic nocturnal plum surfaces with orchid purple accents",
+    category: "dark",
+    description: "Nocturnal plum surfaces with soft orchid lavender accents",
   },
   emerald_canopy: {
-    category: "vivid_contrast",
-    description: "Deep forest pine canvas paired with luminous emerald",
+    category: "dark",
+    description: "Deep forest pine canvas paired with calm muted sage",
   },
   crimson_forge: {
-    category: "vivid_contrast",
-    description: "Dark obsidian ruby tones with vibrant rose highlights",
+    category: "warm_dark",
+    description: "Dark obsidian ruby tones with soft dusty rose highlights",
   },
   amber_terminal: {
-    category: "vivid_contrast",
-    description: "Phosphor amber workstation glow on deep bronze black",
+    category: "warm_dark",
+    description: "Warm phosphor amber workstation glow on deep bronze black",
   },
   cobalt_command: {
-    category: "dark_oled",
-    description: "Tactical navy command deck with crisp royal blue focus",
+    category: "dark",
+    description: "Tactical navy command deck with calm steel-blue focus",
   },
   violet_nebula: {
-    category: "vivid_contrast",
-    description: "Deep cosmic violet surfaces with bright amethyst accents",
+    category: "dark",
+    description: "Deep cosmic violet surfaces with soft amethyst accents",
   },
   graphite_mono: {
-    category: "dark_oled",
+    category: "dark",
     description: "Distilled neutral studio grays with clean silver contrast",
   },
   copper_espresso: {
-    category: "light_warm",
+    category: "warm_dark",
     description: "Roasted espresso dark surfaces with burnished copper warmth",
   },
   oceanic_trench: {
-    category: "dark_oled",
-    description: "Abyssal marine teal canvas with bright aqua accents",
+    category: "dark",
+    description: "Abyssal marine teal canvas with calm misty aqua accents",
   },
-  sandstone_warm: {
-    category: "light_warm",
-    description: "Soft natural parchment light mode with warm ochre ink",
+  oled_warm_amber: {
+    category: "oled",
+    description: "True OLED black paired with cozy low-glare warm amber",
   },
-  paper_daylight: {
-    category: "light_warm",
-    description: "Clean daylight editorial white with crisp cobalt accents",
+  oled_muted_sage: {
+    category: "oled",
+    description: "True OLED black with gentle botanical sage accents",
   },
-  mint_studio_light: {
-    category: "light_warm",
-    description: "Airy botanical sage light surfaces with forest green focus",
+  oled_soft_slate: {
+    category: "oled",
+    description: "Near-black OLED canvas with quiet slate-blue focus",
+  },
+  oled_indigo_night: {
+    category: "oled",
+    description: "True OLED black with soft midnight indigo accents",
+  },
+  oled_terracotta: {
+    category: "oled",
+    description: "Near-black OLED warmth with muted terracotta clay",
+  },
+  oled_graphite: {
+    category: "oled",
+    description: "Pure OLED monochrome graphite tuned for all-day focus",
+  },
+  oled_deep_ocean: {
+    category: "oled",
+    description: "Near-black OLED deep sea canvas with calm sea-glass teal",
+  },
+  oled_lavender_mist: {
+    category: "oled",
+    description: "Near-black OLED night plum with soft lavender mist",
+  },
+  oled_sepia_ink: {
+    category: "oled",
+    description: "Near-black OLED warm ink with soft parchment gold",
+  },
+  oled_nordic_night: {
+    category: "oled",
+    description: "Near-black OLED frost with calm fjord blue highlights",
+  },
+  warm_charcoal: {
+    category: "warm_dark",
+    description: "Soft warm charcoal surfaces with muted brass accents",
+  },
+  soft_moss_dark: {
+    category: "dark",
+    description: "Dark woodland moss canvas with easy-on-the-eyes sage",
+  },
+  deep_plum_dusk: {
+    category: "warm_dark",
+    description: "Dusk plum dark mode with gentle muted mauve highlights",
+  },
+  slate_teal_dark: {
+    category: "dark",
+    description: "Deep slate teal surfaces with soft seafoam focus",
+  },
+  mocha_paper_dark: {
+    category: "warm_dark",
+    description: "Warm mocha dark canvas with soft roasted caramel",
+  },
+  ironwood_dark: {
+    category: "dark",
+    description: "Quiet ironwood charcoal with muted steel-blue accents",
+  },
+  rainy_harbor_dark: {
+    category: "dark",
+    description: "Overcast harbor dark slate with calm fog-blue focus",
   },
 };
 
@@ -138,20 +194,20 @@ export const DEFAULT_THEME_PRESET: ThemePreset = {
   bgPrimaryHex: "#1D1F24",
   bgElevatedHex: "#252830",
   bgInputHex: "#292C35",
-  textPrimaryHex: "#F4F5F7",
+  textPrimaryHex: "#EBEDF2",
   textSecondaryHex: "#B8BDC7",
   textMutedHex: "#858B98",
   borderSubtleHex: "#2E323C",
-  accentHex: "#E5B842",
-  successHex: "#2DC770",
-  warningHex: "#F0B232",
-  dangerHex: "#F23F43",
+  accentHex: "#D8B252",
+  successHex: "#4EA373",
+  warningHex: "#D4A24C",
+  dangerHex: "#D4666B",
 };
 
 export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   activePresetId: "discord_ash",
   useCustomAccent: false,
-  customAccentHex: "#E5B842",
+  customAccentHex: "#D8B252",
   uiDensity: "normal",
   sidebarWidthPx: 256,
   cornerStyle: "sharp",
@@ -164,36 +220,36 @@ export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   updatedAt: 0,
 };
 
-/* Rich, clearly distinguishable badge swatches (sleek studio darks + vivid jewel accents) */
+/* Rich, clearly distinguishable badge swatches (sleek studio darks + eye-friendly accents) */
 export const PROJECT_BADGE_SWATCHES: string[] = [
   "#252830",
   "#1E293B",
-  "#3B82F6",
-  "#6366F1",
-  "#8B5CF6",
-  "#EC4899",
-  "#F43F5E",
-  "#F97316",
-  "#E5B842",
-  "#10B981",
-  "#14B8A6",
-  "#06B6D4",
+  "#5D8AD4",
+  "#7174CE",
+  "#8B72CE",
+  "#C96895",
+  "#D16676",
+  "#D4804B",
+  "#D8B252",
+  "#54A077",
+  "#4EA699",
+  "#4FA3B8",
   "#0F172A",
   "#3F2756",
 ];
 
-/* Category & Channel theme color palette */
+/* Category & Channel theme color palette (softened for continuous display) */
 export const CATEGORY_THEME_SWATCHES: { id: string; label: string; hex: string }[] = [
-  { id: "amber", label: "Gold", hex: "#E5B842" },
-  { id: "emerald", label: "Emerald", hex: "#10B981" },
-  { id: "teal", label: "Teal", hex: "#14B8A6" },
-  { id: "cyan", label: "Cyan", hex: "#06B6D4" },
-  { id: "sky", label: "Sky", hex: "#38BDF8" },
-  { id: "blue", label: "Cobalt", hex: "#3B82F6" },
-  { id: "indigo", label: "Indigo", hex: "#6366F1" },
-  { id: "violet", label: "Violet", hex: "#8B5CF6" },
-  { id: "pink", label: "Orchid", hex: "#EC4899" },
-  { id: "rose", label: "Crimson", hex: "#F43F5E" },
-  { id: "orange", label: "Copper", hex: "#F97316" },
+  { id: "amber", label: "Gold", hex: "#D8B252" },
+  { id: "sage", label: "Sage", hex: "#54A077" },
+  { id: "teal", label: "Teal", hex: "#4EA699" },
+  { id: "cyan", label: "Misty Cyan", hex: "#4FA3B8" },
+  { id: "sky", label: "Sky", hex: "#5FAAD0" },
+  { id: "blue", label: "Cobalt", hex: "#5D8AD4" },
+  { id: "indigo", label: "Indigo", hex: "#7174CE" },
+  { id: "violet", label: "Violet", hex: "#8B72CE" },
+  { id: "pink", label: "Orchid", hex: "#C96895" },
+  { id: "rose", label: "Crimson", hex: "#D16676" },
+  { id: "orange", label: "Copper", hex: "#D4804B" },
   { id: "slate", label: "Slate", hex: "#94A3B8" },
 ];

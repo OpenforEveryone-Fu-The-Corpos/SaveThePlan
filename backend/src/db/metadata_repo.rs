@@ -8,8 +8,9 @@
 // in all copies and derivative works.
 // ============================================================================
 
-//! SQLite repository for optional Entry Contexts and Entry Types (global presets and project scoped).
+//! SQLite repository for optional Entry Contexts and Entry Types (channel-scoped with project lookup for Kanban).
 
+use crate::db::categories_repo::get_category_by_id;
 use crate::domain::models::{
     validate_hex_color, validate_non_empty_trimmed, EntryContext, EntryType, NewContextInput,
     NewEntryTypeInput, UpdateContextInput, UpdateEntryTypeInput,
@@ -19,100 +20,22 @@ use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use uuid::Uuid;
 
-const DEFAULT_CONTEXTS: &[(&str, &str, &str, &str, &str, i64)] = &[
-    ("ctx_architecture", "Architecture", "@", "indigo", "#5865F2", 1),
-    ("ctx_research", "Research", "?", "cyan", "#06B6D4", 2),
-    ("ctx_operations", "Operations", "!", "amber", "#F59E0B", 3),
-    ("ctx_release", "Release", "^", "emerald", "#23A55A", 4),
-];
-
-const DEFAULT_ENTRY_TYPES: &[(&str, &str, &str, &str, &str, i64)] = &[
-    ("type_note", "Note", "#", "slate", "#94A3B8", 1),
-    ("type_decision", "Decision", "*", "emerald", "#23A55A", 2),
-    ("type_blocker", "Blocker", "!", "crimson", "#F23F43", 3),
-    ("type_idea", "Idea", "+", "violet", "#8B5CF6", 4),
-];
-
-/// Seeds independent default Contexts and Entry Types scoped to a single server project,
-/// and remaps any legacy global preset references inside that project onto its own rows.
-pub fn seed_default_metadata_for_project(
+pub fn list_contexts_for_category(
     conn: &Connection,
-    project_id: &str,
-    now_ms: i64,
-) -> Result<(), AppError> {
-    for &(legacy_id, name, symbol, color_preset, color_hex, sort_order) in DEFAULT_CONTEXTS {
-        let new_id = format!("ctx_{}", Uuid::new_v4().simple());
-        conn.execute(
-            "INSERT OR IGNORE INTO contexts (
-                id, project_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![
-                new_id,
-                project_id,
-                name,
-                symbol,
-                color_preset,
-                color_hex,
-                sort_order,
-                now_ms,
-                now_ms,
-            ],
-        )?;
-
-        if let Some(target_id) = conn
-            .query_row(
-                "SELECT id FROM contexts WHERE project_id = ?1 AND lower(name) = lower(?2) LIMIT 1",
-                params![project_id, name],
-                |r| r.get::<_, String>(0),
-            )
-            .optional()?
-        {
-            conn.execute(
-                "UPDATE entries SET context_id = ?1 WHERE project_id = ?2 AND context_id = ?3",
-                params![target_id, project_id, legacy_id],
-            )?;
-            conn.execute(
-                "UPDATE kanban_tasks SET context_id = ?1 WHERE project_id = ?2 AND context_id = ?3",
-                params![target_id, project_id, legacy_id],
-            )?;
-        }
+    category_id: &str,
+) -> Result<Vec<EntryContext>, AppError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, project_id, category_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
+         FROM contexts
+         WHERE category_id = ?1
+         ORDER BY sort_order ASC, lower(name) ASC",
+    )?;
+    let rows = stmt.query_map(params![category_id], map_context_row)?;
+    let mut out = Vec::new();
+    for item in rows {
+        out.push(item?);
     }
-
-    for &(legacy_id, name, symbol, color_preset, color_hex, sort_order) in DEFAULT_ENTRY_TYPES {
-        let new_id = format!("type_{}", Uuid::new_v4().simple());
-        conn.execute(
-            "INSERT OR IGNORE INTO entry_types (
-                id, project_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-            params![
-                new_id,
-                project_id,
-                name,
-                symbol,
-                color_preset,
-                color_hex,
-                sort_order,
-                now_ms,
-                now_ms,
-            ],
-        )?;
-
-        if let Some(target_id) = conn
-            .query_row(
-                "SELECT id FROM entry_types WHERE project_id = ?1 AND lower(name) = lower(?2) LIMIT 1",
-                params![project_id, name],
-                |r| r.get::<_, String>(0),
-            )
-            .optional()?
-        {
-            conn.execute(
-                "UPDATE entries SET entry_type_id = ?1 WHERE project_id = ?2 AND entry_type_id = ?3",
-                params![target_id, project_id, legacy_id],
-            )?;
-        }
-    }
-
-    Ok(())
+    Ok(out)
 }
 
 pub fn list_contexts_for_project(
@@ -120,9 +43,16 @@ pub fn list_contexts_for_project(
     project_id: &str,
 ) -> Result<Vec<EntryContext>, AppError> {
     let mut stmt = conn.prepare(
-        "SELECT id, project_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
+        "SELECT id, project_id, category_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
          FROM contexts
          WHERE project_id = ?1
+            OR (
+                project_id IS NULL
+                AND EXISTS (
+                    SELECT 1 FROM kanban_tasks k
+                    WHERE k.project_id = ?1 AND k.context_id = contexts.id
+                )
+            )
          ORDER BY sort_order ASC, lower(name) ASC",
     )?;
     let rows = stmt.query_map(params![project_id], map_context_row)?;
@@ -135,7 +65,7 @@ pub fn list_contexts_for_project(
 
 pub fn get_context_by_id(conn: &Connection, context_id: &str) -> Result<EntryContext, AppError> {
     conn.query_row(
-        "SELECT id, project_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
+        "SELECT id, project_id, category_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
          FROM contexts
          WHERE id = ?1",
         params![context_id],
@@ -149,35 +79,62 @@ pub fn create_context(
     conn: &Connection,
     input: &NewContextInput,
 ) -> Result<EntryContext, AppError> {
+    let raw_category_id = input
+        .category_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            AppError::Validation("Channel (categoryId) is required to create a context".to_string())
+        })?;
+    let category = get_category_by_id(conn, raw_category_id)?;
+    if let Some(raw_project_id) = input
+        .project_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if raw_project_id != category.project_id {
+            return Err(AppError::Validation(
+                "Selected channel does not belong to the specified project".to_string(),
+            ));
+        }
+    }
+
     let name = validate_non_empty_trimmed(&input.name, "Context name")?;
     let symbol = validate_non_empty_trimmed(&input.symbol, "Context symbol")?;
     let color_preset = validate_non_empty_trimmed(&input.color_preset, "Color preset")?;
     let color_hex = validate_hex_color(&input.color_hex)?;
+
+    let duplicate_count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM contexts WHERE category_id = ?1 AND lower(name) = lower(?2)",
+        params![category.id, name],
+        |r| r.get(0),
+    )?;
+    if duplicate_count > 0 {
+        return Err(AppError::Validation(format!(
+            "A context named {name} already exists in this channel"
+        )));
+    }
+
     let now_ms = Utc::now().timestamp_millis();
     let id = format!("ctx_{}", Uuid::new_v4().simple());
 
-    let sort_order: i64 = match &input.project_id {
-        Some(pid) => conn.query_row(
-            "SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE MAX(sort_order) + 1 END
-             FROM contexts WHERE project_id = ?1",
-            params![pid],
-            |r| r.get(0),
-        )?,
-        None => conn.query_row(
-            "SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE MAX(sort_order) + 1 END
-             FROM contexts WHERE project_id IS NULL",
-            [],
-            |r| r.get(0),
-        )?,
-    };
+    let sort_order: i64 = conn.query_row(
+        "SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE MAX(sort_order) + 1 END
+         FROM contexts WHERE category_id = ?1",
+        params![category.id],
+        |r| r.get(0),
+    )?;
 
     conn.execute(
         "INSERT INTO contexts (
-            id, project_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            id, project_id, category_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             id,
-            input.project_id,
+            category.project_id,
+            category.id,
             name,
             symbol,
             color_preset,
@@ -195,11 +152,26 @@ pub fn update_context(
     conn: &Connection,
     input: &UpdateContextInput,
 ) -> Result<EntryContext, AppError> {
-    let _existing = get_context_by_id(conn, &input.id)?;
+    let existing = get_context_by_id(conn, &input.id)?;
     let name = validate_non_empty_trimmed(&input.name, "Context name")?;
     let symbol = validate_non_empty_trimmed(&input.symbol, "Context symbol")?;
     let color_preset = validate_non_empty_trimmed(&input.color_preset, "Color preset")?;
     let color_hex = validate_hex_color(&input.color_hex)?;
+
+    if let Some(ref cat_id) = existing.category_id {
+        let duplicate_count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM contexts
+             WHERE category_id = ?1 AND lower(name) = lower(?2) AND id != ?3",
+            params![cat_id, name, input.id],
+            |r| r.get(0),
+        )?;
+        if duplicate_count > 0 {
+            return Err(AppError::Validation(format!(
+                "Another context named {name} already exists in this channel"
+            )));
+        }
+    }
+
     let now_ms = Utc::now().timestamp_millis();
 
     conn.execute(
@@ -225,17 +197,17 @@ pub fn delete_context(conn: &Connection, context_id: &str) -> Result<(), AppErro
     Ok(())
 }
 
-pub fn list_entry_types_for_project(
+pub fn list_entry_types_for_category(
     conn: &Connection,
-    project_id: &str,
+    category_id: &str,
 ) -> Result<Vec<EntryType>, AppError> {
     let mut stmt = conn.prepare(
-        "SELECT id, project_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
+        "SELECT id, project_id, category_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
          FROM entry_types
-         WHERE project_id = ?1
+         WHERE category_id = ?1
          ORDER BY sort_order ASC, lower(name) ASC",
     )?;
-    let rows = stmt.query_map(params![project_id], map_entry_type_row)?;
+    let rows = stmt.query_map(params![category_id], map_entry_type_row)?;
     let mut out = Vec::new();
     for item in rows {
         out.push(item?);
@@ -245,7 +217,7 @@ pub fn list_entry_types_for_project(
 
 pub fn get_entry_type_by_id(conn: &Connection, type_id: &str) -> Result<EntryType, AppError> {
     conn.query_row(
-        "SELECT id, project_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
+        "SELECT id, project_id, category_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
          FROM entry_types
          WHERE id = ?1",
         params![type_id],
@@ -259,35 +231,64 @@ pub fn create_entry_type(
     conn: &Connection,
     input: &NewEntryTypeInput,
 ) -> Result<EntryType, AppError> {
+    let raw_category_id = input
+        .category_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            AppError::Validation(
+                "Channel (categoryId) is required to create an entry type".to_string(),
+            )
+        })?;
+    let category = get_category_by_id(conn, raw_category_id)?;
+    if let Some(raw_project_id) = input
+        .project_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if raw_project_id != category.project_id {
+            return Err(AppError::Validation(
+                "Selected channel does not belong to the specified project".to_string(),
+            ));
+        }
+    }
+
     let name = validate_non_empty_trimmed(&input.name, "Entry type name")?;
     let symbol = validate_non_empty_trimmed(&input.symbol, "Entry type symbol")?;
     let color_preset = validate_non_empty_trimmed(&input.color_preset, "Color preset")?;
     let color_hex = validate_hex_color(&input.color_hex)?;
+
+    let duplicate_count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM entry_types WHERE category_id = ?1 AND lower(name) = lower(?2)",
+        params![category.id, name],
+        |r| r.get(0),
+    )?;
+    if duplicate_count > 0 {
+        return Err(AppError::Validation(format!(
+            "An entry type named {name} already exists in this channel"
+        )));
+    }
+
     let now_ms = Utc::now().timestamp_millis();
     let id = format!("type_{}", Uuid::new_v4().simple());
 
-    let sort_order: i64 = match &input.project_id {
-        Some(pid) => conn.query_row(
-            "SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE MAX(sort_order) + 1 END
-             FROM entry_types WHERE project_id = ?1",
-            params![pid],
-            |r| r.get(0),
-        )?,
-        None => conn.query_row(
-            "SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE MAX(sort_order) + 1 END
-             FROM entry_types WHERE project_id IS NULL",
-            [],
-            |r| r.get(0),
-        )?,
-    };
+    let sort_order: i64 = conn.query_row(
+        "SELECT CASE WHEN COUNT(*) = 0 THEN 0 ELSE MAX(sort_order) + 1 END
+         FROM entry_types WHERE category_id = ?1",
+        params![category.id],
+        |r| r.get(0),
+    )?;
 
     conn.execute(
         "INSERT INTO entry_types (
-            id, project_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            id, project_id, category_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             id,
-            input.project_id,
+            category.project_id,
+            category.id,
             name,
             symbol,
             color_preset,
@@ -305,11 +306,26 @@ pub fn update_entry_type(
     conn: &Connection,
     input: &UpdateEntryTypeInput,
 ) -> Result<EntryType, AppError> {
-    let _existing = get_entry_type_by_id(conn, &input.id)?;
+    let existing = get_entry_type_by_id(conn, &input.id)?;
     let name = validate_non_empty_trimmed(&input.name, "Entry type name")?;
     let symbol = validate_non_empty_trimmed(&input.symbol, "Entry type symbol")?;
     let color_preset = validate_non_empty_trimmed(&input.color_preset, "Color preset")?;
     let color_hex = validate_hex_color(&input.color_hex)?;
+
+    if let Some(ref cat_id) = existing.category_id {
+        let duplicate_count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM entry_types
+             WHERE category_id = ?1 AND lower(name) = lower(?2) AND id != ?3",
+            params![cat_id, name, input.id],
+            |r| r.get(0),
+        )?;
+        if duplicate_count > 0 {
+            return Err(AppError::Validation(format!(
+                "Another entry type named {name} already exists in this channel"
+            )));
+        }
+    }
+
     let now_ms = Utc::now().timestamp_millis();
 
     conn.execute(
@@ -339,13 +355,14 @@ pub(crate) fn map_context_row(row: &Row<'_>) -> rusqlite::Result<EntryContext> {
     Ok(EntryContext {
         id: row.get(0)?,
         project_id: row.get(1)?,
-        name: row.get(2)?,
-        symbol: row.get(3)?,
-        color_preset: row.get(4)?,
-        color_hex: row.get(5)?,
-        sort_order: row.get(6)?,
-        created_at: row.get(7)?,
-        updated_at: row.get(8)?,
+        category_id: row.get(2)?,
+        name: row.get(3)?,
+        symbol: row.get(4)?,
+        color_preset: row.get(5)?,
+        color_hex: row.get(6)?,
+        sort_order: row.get(7)?,
+        created_at: row.get(8)?,
+        updated_at: row.get(9)?,
     })
 }
 
@@ -353,27 +370,29 @@ pub(crate) fn map_entry_type_row(row: &Row<'_>) -> rusqlite::Result<EntryType> {
     Ok(EntryType {
         id: row.get(0)?,
         project_id: row.get(1)?,
-        name: row.get(2)?,
-        symbol: row.get(3)?,
-        color_preset: row.get(4)?,
-        color_hex: row.get(5)?,
-        sort_order: row.get(6)?,
-        created_at: row.get(7)?,
-        updated_at: row.get(8)?,
+        category_id: row.get(2)?,
+        name: row.get(3)?,
+        symbol: row.get(4)?,
+        color_preset: row.get(5)?,
+        color_hex: row.get(6)?,
+        sort_order: row.get(7)?,
+        created_at: row.get(8)?,
+        updated_at: row.get(9)?,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::categories_repo::create_category;
     use crate::db::connection::open_database;
     use crate::db::projects_repo::create_project;
-    use crate::domain::models::NewProjectInput;
+    use crate::domain::models::{NewCategoryInput, NewProjectInput};
     use std::env;
     use std::fs;
 
     #[test]
-    fn isolates_contexts_and_entry_types_per_server_project() {
+    fn starts_empty_and_isolates_contexts_and_entry_types_per_channel() {
         let sandbox = env::temp_dir().join(format!("stp_meta_{}", Uuid::new_v4()));
         let vault_root = sandbox.join("Vault");
         let db_path = vault_root.join("index").join("savetheplan.db");
@@ -398,52 +417,196 @@ mod tests {
         )
         .unwrap();
 
-        let ctx_a = list_contexts_for_project(&conn, &proj_a.id).unwrap();
-        let ctx_b = list_contexts_for_project(&conn, &proj_b.id).unwrap();
-        assert_eq!(ctx_a.len(), 4);
-        assert_eq!(ctx_b.len(), 4);
-        assert_ne!(ctx_a[0].id, ctx_b[0].id);
+        /* New servers start with zero project-level contexts */
+        assert!(list_contexts_for_project(&conn, &proj_a.id).unwrap().is_empty());
+        assert!(list_contexts_for_project(&conn, &proj_b.id).unwrap().is_empty());
 
-        let updated_a = update_context(
+        let ch_a1 = create_category(
+            &mut conn,
+            &NewCategoryInput {
+                project_id: proj_a.id.clone(),
+                name: "architecture".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let ch_a2 = create_category(
+            &mut conn,
+            &NewCategoryInput {
+                project_id: proj_a.id.clone(),
+                name: "operations".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let ch_b1 = create_category(
+            &mut conn,
+            &NewCategoryInput {
+                project_id: proj_b.id.clone(),
+                name: "general".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        /* Newly created channels start completely empty */
+        assert!(list_contexts_for_category(&conn, &ch_a1.id).unwrap().is_empty());
+        assert!(list_entry_types_for_category(&conn, &ch_a1.id).unwrap().is_empty());
+        assert!(list_contexts_for_category(&conn, &ch_a2.id).unwrap().is_empty());
+        assert!(list_entry_types_for_category(&conn, &ch_a2.id).unwrap().is_empty());
+
+        /* Missing or mismatched category_id is rejected */
+        assert!(create_context(
+            &conn,
+            &NewContextInput {
+                project_id: Some(proj_a.id.clone()),
+                category_id: None,
+                name: "Orphan".to_string(),
+                symbol: "@".to_string(),
+                color_preset: "indigo".to_string(),
+                color_hex: "#5865F2".to_string(),
+            },
+        )
+        .is_err());
+        assert!(create_context(
+            &conn,
+            &NewContextInput {
+                project_id: Some(proj_b.id.clone()),
+                category_id: Some(ch_a1.id.clone()),
+                name: "Cross Project".to_string(),
+                symbol: "@".to_string(),
+                color_preset: "indigo".to_string(),
+                color_hex: "#5865F2".to_string(),
+            },
+        )
+        .is_err());
+
+        /* Same name is allowed across different channels in the same server */
+        let ctx_a1 = create_context(
+            &conn,
+            &NewContextInput {
+                project_id: None,
+                category_id: Some(ch_a1.id.clone()),
+                name: "Architecture".to_string(),
+                symbol: "@".to_string(),
+                color_preset: "indigo".to_string(),
+                color_hex: "#5865F2".to_string(),
+            },
+        )
+        .unwrap();
+        assert_eq!(ctx_a1.project_id.as_deref(), Some(proj_a.id.as_str()));
+        assert_eq!(ctx_a1.category_id.as_deref(), Some(ch_a1.id.as_str()));
+
+        let ctx_a2 = create_context(
+            &conn,
+            &NewContextInput {
+                project_id: Some(proj_a.id.clone()),
+                category_id: Some(ch_a2.id.clone()),
+                name: "Architecture".to_string(),
+                symbol: "!".to_string(),
+                color_preset: "amber".to_string(),
+                color_hex: "#F59E0B".to_string(),
+            },
+        )
+        .unwrap();
+        assert_ne!(ctx_a1.id, ctx_a2.id);
+
+        /* Duplicate name (case-insensitive) within the same channel is rejected */
+        assert!(create_context(
+            &conn,
+            &NewContextInput {
+                project_id: Some(proj_a.id.clone()),
+                category_id: Some(ch_a1.id.clone()),
+                name: "architecture".to_string(),
+                symbol: "#".to_string(),
+                color_preset: "cyan".to_string(),
+                color_hex: "#06B6D4".to_string(),
+            },
+        )
+        .is_err());
+
+        /* Updating and deleting in ch_a1 leaves ch_a2 untouched */
+        let updated_a1 = update_context(
             &conn,
             &UpdateContextInput {
-                id: ctx_a[0].id.clone(),
+                id: ctx_a1.id.clone(),
                 name: "Core Design".to_string(),
-                symbol: "★".to_string(),
+                symbol: "*".to_string(),
                 color_preset: "custom".to_string(),
-                color_hex: "#FF33AA".to_string(),
-                sort_order: ctx_a[0].sort_order,
+                color_hex: "#D8B252".to_string(),
+                sort_order: ctx_a1.sort_order,
             },
         )
         .unwrap();
-        assert_eq!(updated_a.color_hex, "#FF33AA");
+        assert_eq!(updated_a1.color_hex, "#D8B252");
 
-        let ctx_b_after = list_contexts_for_project(&conn, &proj_b.id).unwrap();
-        assert_eq!(ctx_b_after[0].name, "Architecture");
-        assert_eq!(ctx_b_after[0].color_hex, "#5865F2");
+        let list_a2 = list_contexts_for_category(&conn, &ch_a2.id).unwrap();
+        assert_eq!(list_a2.len(), 1);
+        assert_eq!(list_a2[0].name, "Architecture");
+        assert_eq!(list_a2[0].color_hex, "#F59E0B");
 
-        let types_a = list_entry_types_for_project(&conn, &proj_a.id).unwrap();
-        let types_b = list_entry_types_for_project(&conn, &proj_b.id).unwrap();
-        assert_eq!(types_a.len(), 4);
-        assert_eq!(types_b.len(), 4);
-
-        let updated_type_a = update_entry_type(
+        /* Entry types are also isolated per channel and allow duplicate names across channels */
+        let type_a1 = create_entry_type(
             &conn,
-            &UpdateEntryTypeInput {
-                id: types_a[0].id.clone(),
-                name: "Hotfix".to_string(),
-                symbol: "!".to_string(),
-                color_preset: "custom".to_string(),
-                color_hex: "#11EE99".to_string(),
-                sort_order: types_a[0].sort_order,
+            &NewEntryTypeInput {
+                project_id: Some(proj_a.id.clone()),
+                category_id: Some(ch_a1.id.clone()),
+                name: "Decision".to_string(),
+                symbol: "*".to_string(),
+                color_preset: "emerald".to_string(),
+                color_hex: "#4A9E73".to_string(),
             },
         )
         .unwrap();
-        assert_eq!(updated_type_a.color_hex, "#11EE99");
+        let type_a2 = create_entry_type(
+            &conn,
+            &NewEntryTypeInput {
+                project_id: Some(proj_a.id.clone()),
+                category_id: Some(ch_a2.id.clone()),
+                name: "Decision".to_string(),
+                symbol: "+".to_string(),
+                color_preset: "violet".to_string(),
+                color_hex: "#8B5CF6".to_string(),
+            },
+        )
+        .unwrap();
+        assert!(create_entry_type(
+            &conn,
+            &NewEntryTypeInput {
+                project_id: None,
+                category_id: Some(ch_a1.id.clone()),
+                name: "DECISION".to_string(),
+                symbol: "#".to_string(),
+                color_preset: "slate".to_string(),
+                color_hex: "#94A3B8".to_string(),
+            },
+        )
+        .is_err());
 
-        let types_b_after = list_entry_types_for_project(&conn, &proj_b.id).unwrap();
-        assert_eq!(types_b_after[0].name, "Note");
-        assert_eq!(types_b_after[0].color_hex, "#94A3B8");
+        delete_entry_type(&conn, &type_a1.id).unwrap();
+        assert!(list_entry_types_for_category(&conn, &ch_a1.id).unwrap().is_empty());
+        assert_eq!(list_entry_types_for_category(&conn, &ch_a2.id).unwrap(), vec![type_a2]);
+
+        /* Project-wide Kanban lookup returns all contexts across channels of proj_a only */
+        let _ctx_b1 = create_context(
+            &conn,
+            &NewContextInput {
+                project_id: Some(proj_b.id.clone()),
+                category_id: Some(ch_b1.id.clone()),
+                name: "Beta Only".to_string(),
+                symbol: "?".to_string(),
+                color_preset: "cyan".to_string(),
+                color_hex: "#06B6D4".to_string(),
+            },
+        )
+        .unwrap();
+        let proj_a_contexts = list_contexts_for_project(&conn, &proj_a.id).unwrap();
+        assert_eq!(proj_a_contexts.len(), 2);
+        assert!(proj_a_contexts.iter().all(|c| c.project_id.as_deref() == Some(proj_a.id.as_str())));
+
+        delete_context(&conn, &ctx_a1.id).unwrap();
+        assert!(list_contexts_for_category(&conn, &ch_a1.id).unwrap().is_empty());
+        assert_eq!(list_contexts_for_category(&conn, &ch_a2.id).unwrap().len(), 1);
 
         drop(conn);
         let _ = fs::remove_dir_all(&sandbox);

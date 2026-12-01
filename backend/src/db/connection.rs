@@ -8,18 +8,74 @@
 // in all copies and derivative works.
 // ============================================================================
 
-//! SQLite connection setup, V1 to V2 schema migration runner, and FTS5 runtime verification.
+//! SQLite connection setup, schema migration runner (V1-V6), and FTS5 runtime verification.
 
-use crate::db::metadata_repo::seed_default_metadata_for_project;
 use crate::error::AppError;
 use chrono::Utc;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
 use std::fs;
 use std::path::Path;
 use uuid::Uuid;
 
 const SCHEMA_SQL: &str = include_str!("../../sql/schema.sql");
-const TARGET_SCHEMA_USER_VERSION: i64 = 5;
+const TARGET_SCHEMA_USER_VERSION: i64 = 6;
+
+type ThemePresetSeedRow = (
+    &'static str,
+    &'static str,
+    i64,
+    i64,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+);
+
+const V6_THEME_PRESETS: &[ThemePresetSeedRow] = &[
+    ("discord_ash", "Charcoal Gold Dark", 1, 0, "#111215", "#17181C", "#1D1F24", "#252830", "#292C35", "#EBEDF2", "#B8BDC7", "#858B98", "#2E323C", "#D8B252", "#4EA373", "#D4A24C", "#D4666B"),
+    ("pure_oled_black", "Pure OLED Black", 2, 0, "#000000", "#050506", "#000000", "#0B0C0E", "#111216", "#E2E5EB", "#B4BAC4", "#7C828D", "#1E2026", "#606DD1", "#4E9F72", "#D4A148", "#D26065"),
+    ("hc_gold_black", "High Contrast Gold on Black", 3, 1, "#000000", "#040402", "#000000", "#0E0C04", "#161307", "#E2CC7D", "#CFC077", "#A9954B", "#A69040", "#D8BF6B", "#58AD7C", "#D69D48", "#D96868"),
+    ("hc_ice_black", "High Contrast Ice on Black", 4, 1, "#000000", "#020507", "#000000", "#081116", "#0D1920", "#DCEEF2", "#98CFD8", "#6AA2AC", "#5C9CA8", "#6AC4D1", "#57AD86", "#D8BE5E", "#D66B7B"),
+    ("midnight_slate", "Midnight Slate", 5, 0, "#0B0F19", "#111827", "#182132", "#1F2A40", "#243049", "#E6ECF4", "#BFCAD8", "#8797AC", "#2D3B55", "#5FAAD0", "#4F9F72", "#CE9F45", "#CF666A"),
+    ("nordic_frost", "Nordic Frost", 6, 0, "#242933", "#2E3440", "#3B4252", "#434C5E", "#4C566A", "#E5E9F0", "#D0D7E2", "#9AA6B8", "#4C566A", "#88B9C9", "#99B886", "#E0C287", "#DF8F95"),
+    ("tokyo_storm", "Tokyo Night Storm", 7, 0, "#16161E", "#1A1B26", "#24283B", "#292E42", "#1F2335", "#C8D0F0", "#A4ACD0", "#7B83A8", "#3B4261", "#799CE0", "#8FB970", "#D6A764", "#D97284"),
+    ("gruvbox_hearth", "Gruvbox Hearth", 8, 0, "#1D2021", "#282828", "#32302F", "#3C3836", "#49433F", "#E2D4AE", "#CBBBA0", "#9E907C", "#504945", "#D9A648", "#A6AF4E", "#DB8746", "#DC7468"),
+    ("dracula_vault", "Dracula Vault", 9, 0, "#191A21", "#21222C", "#282A36", "#323544", "#3A3E50", "#E6E6E0", "#C2C5DA", "#8B93B4", "#44475A", "#A986DE", "#64B882", "#D6C976", "#D87274"),
+    ("emerald_canopy", "Emerald Canopy", 10, 0, "#0C1512", "#111E19", "#172721", "#1E322B", "#243B33", "#DCE7E1", "#ACC4B8", "#7B988A", "#2B453B", "#6DB396", "#5AA37E", "#CFA552", "#CE6B6E"),
+    ("crimson_forge", "Crimson Forge", 11, 0, "#140B0D", "#1D1114", "#26161A", "#311D22", "#3B2329", "#EAE0E2", "#CDB4B9", "#9E7F86", "#4A2B33", "#DF8393", "#54A176", "#D49B4A", "#D46A6E"),
+    ("amber_terminal", "Amber Terminal", 12, 0, "#0F0C07", "#17130B", "#1F190F", "#282114", "#312819", "#EAE0C8", "#CEBC94", "#9E8B64", "#423520", "#CF9544", "#549C76", "#D9A74E", "#D16969"),
+    ("cobalt_command", "Cobalt Command", 13, 0, "#0A111D", "#101B2E", "#16243B", "#1E2F4C", "#243859", "#E1E9F4", "#B4C6DF", "#839BBA", "#2D446B", "#72A2E0", "#54A077", "#D29A45", "#D26B6F"),
+    ("violet_nebula", "Violet Nebula", 14, 0, "#120D1C", "#1A1328", "#221934", "#2C2142", "#35284E", "#E6E2F0", "#C3B9DA", "#9285AF", "#423261", "#A68CD9", "#58A37F", "#D2A34E", "#D46E73"),
+    ("graphite_mono", "Graphite Monochrome", 15, 0, "#121213", "#19191B", "#212124", "#29292D", "#313136", "#E3E4E8", "#B9BBC2", "#878A93", "#3A3B42", "#C6C8CE", "#5CA479", "#CFB054", "#D16C6F"),
+    ("copper_espresso", "Copper Espresso", 16, 0, "#14100E", "#1D1714", "#261E1A", "#302621", "#392E28", "#EAE2DA", "#CBB9AC", "#9A8476", "#473931", "#D4926B", "#5CA278", "#D2A352", "#D46F71"),
+    ("oceanic_trench", "Oceanic Trench", 17, 0, "#081318", "#0E1D24", "#142730", "#1B333E", "#213D4A", "#DCEAEF", "#A6C8D2", "#7398A4", "#284958", "#68B7C7", "#54A07B", "#D29D48", "#D16A6E"),
+    ("oled_warm_amber", "OLED Warm Amber", 18, 0, "#000000", "#050403", "#000000", "#0D0B08", "#14110C", "#E3DDD2", "#B8AFA1", "#827A6E", "#221E18", "#C9934B", "#589C74", "#D4A152", "#CC6462"),
+    ("oled_muted_sage", "OLED Muted Sage", 19, 0, "#000000", "#040605", "#000000", "#090E0C", "#101714", "#DCE4DF", "#A8B8AF", "#74857C", "#1C2621", "#70B293", "#5CA37D", "#CEA052", "#C96668"),
+    ("oled_soft_slate", "OLED Soft Slate", 20, 0, "#010203", "#05070A", "#040507", "#0C0F14", "#12161D", "#DDE2EA", "#ABB4C2", "#788291", "#1E242E", "#7FA1C8", "#549B74", "#CFA050", "#C96569"),
+    ("oled_indigo_night", "OLED Indigo Night", 21, 0, "#000000", "#040508", "#000000", "#0A0B12", "#10121C", "#DFE2EC", "#B0B6C9", "#7B8298", "#1E2130", "#636EC0", "#559D77", "#D0A254", "#CC666B"),
+    ("oled_terracotta", "OLED Terracotta", 22, 0, "#010101", "#060504", "#050404", "#100C0A", "#17120F", "#E5DDD6", "#BCADA3", "#86786F", "#261E1A", "#CF8D74", "#589C74", "#D19D52", "#C86360"),
+    ("oled_graphite", "OLED Quiet Graphite", 23, 0, "#000000", "#050506", "#000000", "#0C0D0F", "#131417", "#DFDFE4", "#B2B3BA", "#7E8088", "#202226", "#9CA3AF", "#579E75", "#CCA052", "#C86668"),
+    ("oled_deep_ocean", "OLED Deep Ocean", 24, 0, "#010304", "#04080A", "#030608", "#0A1115", "#10191F", "#D9E4E8", "#A3B8C0", "#6E858E", "#1B282F", "#6AB0BC", "#529C76", "#CFA052", "#C96568"),
+    ("oled_lavender_mist", "OLED Lavender Mist", 25, 0, "#020103", "#060509", "#050407", "#0D0B13", "#14111D", "#E2DFEB", "#B5AFC6", "#827B96", "#221E2E", "#A390CC", "#579E79", "#CFA356", "#CA686E"),
+    ("oled_sepia_ink", "OLED Sepia Ink", 26, 0, "#020201", "#070605", "#060504", "#100E0B", "#181510", "#E4DDD0", "#B9B0A0", "#857C6D", "#25211A", "#B59461", "#5D9B72", "#CCA054", "#C66660"),
+    ("oled_nordic_night", "OLED Nordic Night", 27, 0, "#010203", "#05080B", "#040608", "#0B0F14", "#11171F", "#DDE3EA", "#AAB5C2", "#768290", "#1D252E", "#76A3B4", "#6E9F7C", "#CFA85C", "#C4686E"),
+    ("warm_charcoal", "Warm Charcoal", 28, 0, "#131211", "#181715", "#1C1B1A", "#242220", "#2B2926", "#E3DFD8", "#B8B1A7", "#868076", "#33302C", "#C7A163", "#5E9F74", "#CFA052", "#CE6E6C"),
+    ("soft_moss_dark", "Soft Moss Dark", 29, 0, "#101412", "#141A17", "#181E1B", "#202824", "#27302B", "#DCE4DF", "#AAB8AF", "#78877E", "#2D3832", "#77AE8D", "#5CA178", "#CCA154", "#CC6E6E"),
+    ("deep_plum_dusk", "Deep Plum Dusk", 30, 0, "#120F17", "#17131D", "#1B1722", "#241F2E", "#2B2537", "#E3DFEA", "#B6AFC4", "#847D94", "#332C40", "#AB8CC6", "#5D9E7A", "#CFA258", "#CE6F75"),
+    ("slate_teal_dark", "Slate Teal", 31, 0, "#0E1518", "#121B1E", "#162024", "#1E2B30", "#243339", "#DCE6EA", "#A7B8BF", "#758890", "#2B3A40", "#6EB1BD", "#569D78", "#CEA054", "#CE6E70"),
+    ("mocha_paper_dark", "Mocha Paper Dark", 32, 0, "#161210", "#1C1714", "#211C19", "#2A2420", "#322B26", "#E6DDD4", "#BDB0A4", "#8A7E73", "#3A322C", "#C59161", "#5E9E75", "#CFA052", "#CE6E6A"),
+    ("ironwood_dark", "Ironwood Dark", 33, 0, "#111317", "#16181D", "#1A1C21", "#23262D", "#2A2D35", "#DFE2E8", "#B0B6C2", "#7E8592", "#31353F", "#8BA2C2", "#599E76", "#CFA154", "#CE6E70"),
+    ("rainy_harbor_dark", "Rainy Harbor Dark", 34, 0, "#12151B", "#161B22", "#1B2028", "#232A34", "#2A323E", "#DEE4EC", "#ADB7C5", "#7B8797", "#303946", "#7DA6C0", "#589D78", "#CEA156", "#CE6F73"),
+];
 
 pub fn open_database(db_path: &Path) -> Result<Connection, AppError> {
     if let Some(parent) = db_path.parent() {
@@ -51,6 +107,7 @@ pub fn initialize_connection(conn: &mut Connection) -> Result<(), AppError> {
     };
     if has_existing_projects {
         migrate_existing_database_to_v2(conn)?;
+        prepare_metadata_tables_for_v6(conn, pre_migration_version)?;
     }
 
     conn.execute_batch(SCHEMA_SQL)?;
@@ -58,9 +115,10 @@ pub fn initialize_connection(conn: &mut Connection) -> Result<(), AppError> {
     /* Ensure every existing project has at least one Kanban column */
     seed_missing_default_kanban_columns(conn)?;
 
-    /* V4 migration: seed per-server Contexts and Entry Types and remap legacy global refs */
-    if has_existing_projects && pre_migration_version < 4 {
-        seed_missing_default_metadata(conn)?;
+    /* V6 migration: per-channel metadata scope and Dark/OLED-only theme catalog */
+    if has_existing_projects && pre_migration_version < 6 {
+        migrate_metadata_to_category_scope_v6(conn)?;
+        migrate_themes_to_v6(conn)?;
     }
 
     conn.execute_batch(&format!(
@@ -320,32 +378,495 @@ fn migrate_existing_database_to_v2(conn: &mut Connection) -> Result<(), AppError
     Ok(())
 }
 
-fn seed_missing_default_metadata(conn: &Connection) -> Result<(), AppError> {
-    if !table_exists(conn, "projects")?
+fn prepare_metadata_tables_for_v6(
+    conn: &Connection,
+    pre_migration_version: i64,
+) -> Result<(), AppError> {
+    if table_exists(conn, "contexts")? {
+        if !column_exists(conn, "contexts", "category_id")? {
+            conn.execute_batch(
+                "ALTER TABLE contexts ADD COLUMN category_id TEXT REFERENCES categories(id) ON DELETE CASCADE;",
+            )?;
+        }
+        if pre_migration_version < 6 {
+            conn.execute_batch(
+                "DROP INDEX IF EXISTS idx_contexts_global_name;
+                 DROP INDEX IF EXISTS idx_contexts_project_name;",
+            )?;
+        }
+    }
+
+    if table_exists(conn, "entry_types")? {
+        if !column_exists(conn, "entry_types", "category_id")? {
+            conn.execute_batch(
+                "ALTER TABLE entry_types ADD COLUMN category_id TEXT REFERENCES categories(id) ON DELETE CASCADE;",
+            )?;
+        }
+        if pre_migration_version < 6 {
+            conn.execute_batch(
+                "DROP INDEX IF EXISTS idx_entry_types_global_name;
+                 DROP INDEX IF EXISTS idx_entry_types_project_name;",
+            )?;
+        }
+    }
+
+    Ok(())
+}
+
+fn find_or_clone_channel_context(
+    tx: &rusqlite::Transaction<'_>,
+    project_id: &str,
+    category_id: &str,
+    name: &str,
+    symbol: &str,
+    color_preset: &str,
+    color_hex: &str,
+    sort_order: i64,
+    created_at: i64,
+    updated_at: i64,
+) -> Result<String, AppError> {
+    if let Some(existing_id) = tx
+        .query_row(
+            "SELECT id FROM contexts WHERE category_id = ?1 AND lower(name) = lower(?2) LIMIT 1",
+            params![category_id, name],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?
+    {
+        return Ok(existing_id);
+    }
+
+    let new_id = format!("ctx_{}", Uuid::new_v4().simple());
+    tx.execute(
+        "INSERT INTO contexts (
+            id, project_id, category_id, name, symbol, color_preset, color_hex,
+            sort_order, created_at, updated_at
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![
+            new_id,
+            project_id,
+            category_id,
+            name,
+            symbol,
+            color_preset,
+            color_hex,
+            sort_order,
+            created_at,
+            updated_at,
+        ],
+    )?;
+    Ok(new_id)
+}
+
+fn find_or_clone_channel_entry_type(
+    tx: &rusqlite::Transaction<'_>,
+    project_id: &str,
+    category_id: &str,
+    name: &str,
+    symbol: &str,
+    color_preset: &str,
+    color_hex: &str,
+    sort_order: i64,
+    created_at: i64,
+    updated_at: i64,
+) -> Result<String, AppError> {
+    if let Some(existing_id) = tx
+        .query_row(
+            "SELECT id FROM entry_types WHERE category_id = ?1 AND lower(name) = lower(?2) LIMIT 1",
+            params![category_id, name],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?
+    {
+        return Ok(existing_id);
+    }
+
+    let new_id = format!("type_{}", Uuid::new_v4().simple());
+    tx.execute(
+        "INSERT INTO entry_types (
+            id, project_id, category_id, name, symbol, color_preset, color_hex,
+            sort_order, created_at, updated_at
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![
+            new_id,
+            project_id,
+            category_id,
+            name,
+            symbol,
+            color_preset,
+            color_hex,
+            sort_order,
+            created_at,
+            updated_at,
+        ],
+    )?;
+    Ok(new_id)
+}
+
+fn migrate_metadata_to_category_scope_v6(conn: &mut Connection) -> Result<(), AppError> {
+    if !table_exists(conn, "categories")?
         || !table_exists(conn, "contexts")?
         || !table_exists(conn, "entry_types")?
     {
         return Ok(());
     }
 
-    let project_ids: Vec<String> = {
-        let mut stmt = conn.prepare("SELECT id FROM projects")?;
-        let mapped = stmt.query_map([], |r| r.get(0))?;
-        let mut ids = Vec::new();
+    let tx = conn.transaction()?;
+
+    let channels: Vec<(String, String)> = {
+        let mut stmt = tx.prepare("SELECT id, project_id FROM categories ORDER BY created_at ASC")?;
+        let mapped = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let mut items = Vec::new();
         for item in mapped {
-            ids.push(item?);
+            items.push(item?);
         }
-        ids
+        items
     };
 
-    if project_ids.is_empty() {
+    for (cat_id, project_id) in &channels {
+        let legacy_contexts: Vec<(String, String, String, String, String, i64, i64, i64)> = {
+            let mut stmt = tx.prepare(
+                "SELECT id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
+                 FROM contexts
+                 WHERE project_id = ?1 AND category_id IS NULL
+                 ORDER BY sort_order ASC, created_at ASC",
+            )?;
+            let mapped = stmt.query_map(params![project_id], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                ))
+            })?;
+            let mut items = Vec::new();
+            for item in mapped {
+                items.push(item?);
+            }
+            items
+        };
+
+        for (old_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at) in
+            legacy_contexts
+        {
+            let target_id = find_or_clone_channel_context(
+                &tx,
+                project_id,
+                cat_id,
+                &name,
+                &symbol,
+                &color_preset,
+                &color_hex,
+                sort_order,
+                created_at,
+                updated_at,
+            )?;
+            tx.execute(
+                "UPDATE entries SET context_id = ?1 WHERE category_id = ?2 AND context_id = ?3",
+                params![target_id, cat_id, old_id],
+            )?;
+            tx.execute(
+                "UPDATE kanban_tasks SET context_id = ?1 WHERE category_id = ?2 AND context_id = ?3",
+                params![target_id, cat_id, old_id],
+            )?;
+        }
+
+        let legacy_types: Vec<(String, String, String, String, String, i64, i64, i64)> = {
+            let mut stmt = tx.prepare(
+                "SELECT id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at
+                 FROM entry_types
+                 WHERE project_id = ?1 AND category_id IS NULL
+                 ORDER BY sort_order ASC, created_at ASC",
+            )?;
+            let mapped = stmt.query_map(params![project_id], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                    r.get(7)?,
+                ))
+            })?;
+            let mut items = Vec::new();
+            for item in mapped {
+                items.push(item?);
+            }
+            items
+        };
+
+        for (old_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at) in
+            legacy_types
+        {
+            let target_id = find_or_clone_channel_entry_type(
+                &tx,
+                project_id,
+                cat_id,
+                &name,
+                &symbol,
+                &color_preset,
+                &color_hex,
+                sort_order,
+                created_at,
+                updated_at,
+            )?;
+            tx.execute(
+                "UPDATE entries SET entry_type_id = ?1 WHERE category_id = ?2 AND entry_type_id = ?3",
+                params![target_id, cat_id, old_id],
+            )?;
+        }
+    }
+
+    /* Clone and remap any remaining global (project_id IS NULL) contexts referenced by entries */
+    let global_entry_contexts: Vec<(String, String, String, String, String, String, String, i64, i64, i64)> = {
+        let mut stmt = tx.prepare(
+            "SELECT DISTINCT e.project_id, e.category_id, c.id, c.name, c.symbol, c.color_preset, c.color_hex, c.sort_order, c.created_at, c.updated_at
+             FROM entries e
+             INNER JOIN contexts c ON c.id = e.context_id
+             WHERE c.project_id IS NULL",
+        )?;
+        let mapped = stmt.query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+                r.get(7)?,
+                r.get(8)?,
+                r.get(9)?,
+            ))
+        })?;
+        let mut items = Vec::new();
+        for item in mapped {
+            items.push(item?);
+        }
+        items
+    };
+    for (project_id, cat_id, old_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at) in
+        global_entry_contexts
+    {
+        let target_id = find_or_clone_channel_context(
+            &tx,
+            &project_id,
+            &cat_id,
+            &name,
+            &symbol,
+            &color_preset,
+            &color_hex,
+            sort_order,
+            created_at,
+            updated_at,
+        )?;
+        tx.execute(
+            "UPDATE entries SET context_id = ?1 WHERE category_id = ?2 AND context_id = ?3",
+            params![target_id, cat_id, old_id],
+        )?;
+        tx.execute(
+            "UPDATE kanban_tasks SET context_id = ?1 WHERE category_id = ?2 AND context_id = ?3",
+            params![target_id, cat_id, old_id],
+        )?;
+    }
+
+    /* Clone and remap any remaining global contexts referenced by channel-bound kanban_tasks */
+    let global_kanban_contexts: Vec<(String, String, String, String, String, String, String, i64, i64, i64)> = {
+        let mut stmt = tx.prepare(
+            "SELECT DISTINCT k.project_id, k.category_id, c.id, c.name, c.symbol, c.color_preset, c.color_hex, c.sort_order, c.created_at, c.updated_at
+             FROM kanban_tasks k
+             INNER JOIN contexts c ON c.id = k.context_id
+             WHERE k.category_id IS NOT NULL AND c.project_id IS NULL",
+        )?;
+        let mapped = stmt.query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+                r.get(7)?,
+                r.get(8)?,
+                r.get(9)?,
+            ))
+        })?;
+        let mut items = Vec::new();
+        for item in mapped {
+            items.push(item?);
+        }
+        items
+    };
+    for (project_id, cat_id, old_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at) in
+        global_kanban_contexts
+    {
+        let target_id = find_or_clone_channel_context(
+            &tx,
+            &project_id,
+            &cat_id,
+            &name,
+            &symbol,
+            &color_preset,
+            &color_hex,
+            sort_order,
+            created_at,
+            updated_at,
+        )?;
+        tx.execute(
+            "UPDATE kanban_tasks SET context_id = ?1 WHERE category_id = ?2 AND context_id = ?3",
+            params![target_id, cat_id, old_id],
+        )?;
+    }
+
+    /* Clone and remap any remaining global entry_types referenced by entries */
+    let global_entry_types: Vec<(String, String, String, String, String, String, String, i64, i64, i64)> = {
+        let mut stmt = tx.prepare(
+            "SELECT DISTINCT e.project_id, e.category_id, et.id, et.name, et.symbol, et.color_preset, et.color_hex, et.sort_order, et.created_at, et.updated_at
+             FROM entries e
+             INNER JOIN entry_types et ON et.id = e.entry_type_id
+             WHERE et.project_id IS NULL",
+        )?;
+        let mapped = stmt.query_map([], |r| {
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+                r.get(7)?,
+                r.get(8)?,
+                r.get(9)?,
+            ))
+        })?;
+        let mut items = Vec::new();
+        for item in mapped {
+            items.push(item?);
+        }
+        items
+    };
+    for (project_id, cat_id, old_id, name, symbol, color_preset, color_hex, sort_order, created_at, updated_at) in
+        global_entry_types
+    {
+        let target_id = find_or_clone_channel_entry_type(
+            &tx,
+            &project_id,
+            &cat_id,
+            &name,
+            &symbol,
+            &color_preset,
+            &color_hex,
+            sort_order,
+            created_at,
+            updated_at,
+        )?;
+        tx.execute(
+            "UPDATE entries SET entry_type_id = ?1 WHERE category_id = ?2 AND entry_type_id = ?3",
+            params![target_id, cat_id, old_id],
+        )?;
+    }
+
+    /* Delete only unreferenced legacy project-level rows (keep any referenced by serverwide kanban tasks) */
+    tx.execute(
+        "DELETE FROM contexts
+         WHERE project_id IS NOT NULL
+           AND category_id IS NULL
+           AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.context_id = contexts.id)
+           AND NOT EXISTS (SELECT 1 FROM kanban_tasks k WHERE k.context_id = contexts.id)",
+        [],
+    )?;
+    tx.execute(
+        "DELETE FROM entry_types
+         WHERE project_id IS NOT NULL
+           AND category_id IS NULL
+           AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.entry_type_id = entry_types.id)",
+        [],
+    )?;
+
+    tx.commit()?;
+    Ok(())
+}
+
+fn migrate_themes_to_v6(conn: &mut Connection) -> Result<(), AppError> {
+    if !table_exists(conn, "theme_presets")? || !table_exists(conn, "theme_settings")? {
         return Ok(());
     }
 
-    let now_ms = Utc::now().timestamp_millis();
-    for pid in project_ids {
-        seed_default_metadata_for_project(conn, &pid, now_ms)?;
+    let tx = conn.transaction()?;
+
+    for row in V6_THEME_PRESETS {
+        tx.execute(
+            "INSERT INTO theme_presets (
+                id, name, sort_order, is_high_contrast,
+                bg_rail_hex, bg_sidebar_hex, bg_primary_hex, bg_elevated_hex, bg_input_hex,
+                text_primary_hex, text_secondary_hex, text_muted_hex, border_subtle_hex,
+                accent_hex, success_hex, warning_hex, danger_hex
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
+            ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                sort_order = excluded.sort_order,
+                is_high_contrast = excluded.is_high_contrast,
+                bg_rail_hex = excluded.bg_rail_hex,
+                bg_sidebar_hex = excluded.bg_sidebar_hex,
+                bg_primary_hex = excluded.bg_primary_hex,
+                bg_elevated_hex = excluded.bg_elevated_hex,
+                bg_input_hex = excluded.bg_input_hex,
+                text_primary_hex = excluded.text_primary_hex,
+                text_secondary_hex = excluded.text_secondary_hex,
+                text_muted_hex = excluded.text_muted_hex,
+                border_subtle_hex = excluded.border_subtle_hex,
+                accent_hex = excluded.accent_hex,
+                success_hex = excluded.success_hex,
+                warning_hex = excluded.warning_hex,
+                danger_hex = excluded.danger_hex",
+            params![
+                row.0, row.1, row.2, row.3, row.4, row.5, row.6, row.7, row.8, row.9, row.10,
+                row.11, row.12, row.13, row.14, row.15, row.16,
+            ],
+        )?;
     }
+
+    let placeholders: String = (1..=V6_THEME_PRESETS.len())
+        .map(|i| format!("?{i}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let valid_ids: Vec<&str> = V6_THEME_PRESETS.iter().map(|r| r.0).collect();
+
+    /* Remap theme_settings BEFORE deleting Light presets so PRAGMA foreign_keys = ON never fails */
+    let remap_settings_sql = format!(
+        "UPDATE theme_settings
+         SET active_preset_id = 'discord_ash'
+         WHERE active_preset_id IN ('sandstone_warm', 'paper_daylight', 'mint_studio_light')
+            OR active_preset_id NOT IN ({placeholders})"
+    );
+    tx.execute(&remap_settings_sql, params_from_iter(valid_ids.iter().copied()))?;
+
+    if table_exists(&tx, "projects")? && column_exists(&tx, "projects", "theme_preset_id")? {
+        let remap_projects_sql = format!(
+            "UPDATE projects
+             SET theme_preset_id = NULL
+             WHERE theme_preset_id IN ('sandstone_warm', 'paper_daylight', 'mint_studio_light')
+                OR (theme_preset_id IS NOT NULL AND theme_preset_id NOT IN ({placeholders}))"
+        );
+        tx.execute(&remap_projects_sql, params_from_iter(valid_ids.iter().copied()))?;
+    }
+
+    let delete_sql = format!(
+        "DELETE FROM theme_presets
+         WHERE id IN ('sandstone_warm', 'paper_daylight', 'mint_studio_light')
+            OR id NOT IN ({placeholders})"
+    );
+    tx.execute(&delete_sql, params_from_iter(valid_ids.iter().copied()))?;
+
+    tx.commit()?;
     Ok(())
 }
 
@@ -357,7 +878,7 @@ pub fn seed_default_kanban_columns_for_project(
     let defaults = [
         ("planned", "Planned", "#E5B842", 0i64, 0i64),
         ("in_progress", "In Progress", "#F0B232", 0i64, 1i64),
-        ("done", "Done", "#2DC770", 1i64, 2i64),
+        ("done", "Done", "#4EA373", 1i64, 2i64),
     ];
 
     for (slug, name, color_hex, is_done, pos) in defaults {
@@ -545,7 +1066,7 @@ mod tests {
         let user_ver: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_ver, 5);
+        assert_eq!(user_ver, 6);
 
         let (cat_theme_default, server_themes_default, counts_default, width_default, lang_default): (i64, i64, i64, i64, String) = conn
             .query_row(
@@ -563,7 +1084,7 @@ mod tests {
         let preset_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM theme_presets", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(preset_count, 20);
+        assert_eq!(preset_count, 34);
 
         let default_corner: String = conn
             .query_row(
@@ -590,7 +1111,7 @@ mod tests {
                 |r| r.get(0),
             )
             .unwrap();
-        assert_eq!(gold_accent, "#FFD700");
+        assert_eq!(gold_accent, "#D8BF6B");
 
         let too_small_font = conn.execute(
             "UPDATE theme_settings SET font_size_px = 7 WHERE id = 1",
@@ -806,7 +1327,7 @@ mod tests {
                 |r| r.get(0),
             )
             .unwrap();
-        assert_eq!(legacy_ctx_count, 4);
+        assert_eq!(legacy_ctx_count, 0);
 
         let legacy_type_count: i64 = upgraded
             .query_row(
@@ -815,7 +1336,14 @@ mod tests {
                 |r| r.get(0),
             )
             .unwrap();
-        assert_eq!(legacy_type_count, 4);
+        assert_eq!(legacy_type_count, 0);
+
+        let user_ver_after: i64 = upgraded
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(user_ver_after, 6);
+        assert!(column_exists(&upgraded, "contexts", "category_id").unwrap());
+        assert!(column_exists(&upgraded, "entry_types", "category_id").unwrap());
 
         drop(upgraded);
         let _ = fs::remove_dir_all(&sandbox);
@@ -990,6 +1518,460 @@ mod tests {
             .unwrap();
         assert_eq!(timeout_ms, 5_000);
         drop(conn);
+        let _ = fs::remove_dir_all(&sandbox);
+    }
+
+    #[test]
+    fn migrates_v5_database_to_v6_cloning_metadata_per_channel_without_altering_entries() {
+        let sandbox = env::temp_dir().join(format!("stp_v5_v6_meta_{}", Uuid::new_v4()));
+        fs::create_dir_all(&sandbox).unwrap();
+        let db_path = sandbox.join("v5_workspace.db");
+        let entry_md_path = sandbox.join("entry_1.md");
+        let original_disk_md = "# Preserved Entry\n\nOriginal disk markdown must stay untouched.\n";
+        fs::write(&entry_md_path, original_disk_md).unwrap();
+
+        {
+            let v5_conn = Connection::open(&db_path).unwrap();
+            v5_conn
+                .execute_batch(
+                    "PRAGMA foreign_keys = ON;
+                    CREATE TABLE projects (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        name TEXT NOT NULL,
+                        slug TEXT NOT NULL UNIQUE,
+                        initials TEXT NOT NULL,
+                        icon_image_path TEXT,
+                        icon_bg_hex TEXT NOT NULL DEFAULT '#313338',
+                        theme_preset_id TEXT,
+                        theme_accent_hex TEXT,
+                        theme_corner_style TEXT,
+                        theme_gradient_mode TEXT,
+                        overview_markdown TEXT NOT NULL DEFAULT '',
+                        vault_folder_path TEXT NOT NULL UNIQUE,
+                        sort_order INTEGER NOT NULL DEFAULT 0,
+                        is_archived INTEGER NOT NULL DEFAULT 0,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    );
+                    CREATE TABLE category_groups (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                        name TEXT NOT NULL,
+                        name_normalized TEXT NOT NULL,
+                        color_hex TEXT,
+                        sort_order INTEGER NOT NULL DEFAULT 0,
+                        is_collapsed INTEGER NOT NULL DEFAULT 0,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    );
+                    CREATE TABLE categories (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                        group_id TEXT,
+                        name TEXT NOT NULL,
+                        name_normalized TEXT NOT NULL,
+                        slug TEXT NOT NULL,
+                        channel_symbol TEXT NOT NULL DEFAULT '#',
+                        description TEXT NOT NULL DEFAULT '',
+                        color_hex TEXT,
+                        is_highlighted INTEGER NOT NULL DEFAULT 0,
+                        vault_folder_path TEXT NOT NULL,
+                        sort_order INTEGER NOT NULL DEFAULT 0,
+                        is_archived INTEGER NOT NULL DEFAULT 0,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    );
+                    CREATE TABLE contexts (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+                        name TEXT NOT NULL,
+                        symbol TEXT NOT NULL DEFAULT '@',
+                        color_preset TEXT NOT NULL DEFAULT 'indigo',
+                        color_hex TEXT NOT NULL DEFAULT '#5865F2',
+                        sort_order INTEGER NOT NULL DEFAULT 0,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    );
+                    CREATE UNIQUE INDEX idx_contexts_global_name ON contexts (lower(name)) WHERE project_id IS NULL;
+                    CREATE UNIQUE INDEX idx_contexts_project_name ON contexts (project_id, lower(name)) WHERE project_id IS NOT NULL;
+                    CREATE TABLE entry_types (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
+                        name TEXT NOT NULL,
+                        symbol TEXT NOT NULL DEFAULT '*',
+                        color_preset TEXT NOT NULL DEFAULT 'emerald',
+                        color_hex TEXT NOT NULL DEFAULT '#23A55A',
+                        sort_order INTEGER NOT NULL DEFAULT 0,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    );
+                    CREATE UNIQUE INDEX idx_entry_types_global_name ON entry_types (lower(name)) WHERE project_id IS NULL;
+                    CREATE UNIQUE INDEX idx_entry_types_project_name ON entry_types (project_id, lower(name)) WHERE project_id IS NOT NULL;
+                    CREATE TABLE entries (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                        category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+                        context_id TEXT REFERENCES contexts(id) ON DELETE SET NULL,
+                        entry_type_id TEXT REFERENCES entry_types(id) ON DELETE SET NULL,
+                        body_markdown TEXT NOT NULL,
+                        search_tags_cache TEXT NOT NULL DEFAULT '',
+                        vault_file_path TEXT NOT NULL UNIQUE,
+                        is_pinned INTEGER NOT NULL DEFAULT 0,
+                        pinned_at INTEGER,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    );
+                    CREATE TABLE kanban_columns (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                        slug TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        color_hex TEXT NOT NULL DEFAULT '#E5B842',
+                        is_done_column INTEGER NOT NULL DEFAULT 0,
+                        position INTEGER NOT NULL DEFAULT 0,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    );
+                    CREATE TABLE kanban_tasks (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                        column_id TEXT NOT NULL REFERENCES kanban_columns(id),
+                        category_id TEXT REFERENCES categories(id) ON DELETE SET NULL,
+                        source_entry_id TEXT REFERENCES entries(id) ON DELETE SET NULL,
+                        context_id TEXT REFERENCES contexts(id) ON DELETE SET NULL,
+                        title TEXT NOT NULL,
+                        description TEXT NOT NULL DEFAULT '',
+                        status TEXT NOT NULL DEFAULT 'planned',
+                        priority TEXT NOT NULL DEFAULT 'normal',
+                        position INTEGER NOT NULL DEFAULT 0,
+                        vault_file_path TEXT NOT NULL UNIQUE,
+                        completed_at INTEGER,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    );
+                    INSERT INTO projects VALUES ('proj_v5', 'V5 Project', 'v5_project', 'V5', NULL, '#313338', NULL, NULL, NULL, NULL, '', 'C:\\Vault\\projects\\v5', 0, 0, 1000, 1000);
+                    INSERT INTO kanban_columns VALUES ('kcol_v5', 'proj_v5', 'planned', 'Planned', '#E5B842', 0, 0, 1000, 1000);
+                    INSERT INTO categories VALUES ('cat_v5_a', 'proj_v5', NULL, 'Alpha', 'alpha', 'alpha', '#', '', NULL, 0, 'C:\\Vault\\projects\\v5\\categories\\alpha', 0, 0, 1001, 1001);
+                    INSERT INTO categories VALUES ('cat_v5_b', 'proj_v5', NULL, 'Beta', 'beta', 'beta', '#', '', NULL, 0, 'C:\\Vault\\projects\\v5\\categories\\beta', 1, 0, 1002, 1002);
+                    INSERT INTO contexts VALUES ('ctx_global_arch', NULL, 'Architecture', '@', 'indigo', '#5865F2', 1, 0, 0);
+                    INSERT INTO contexts VALUES ('ctx_proj_arch', 'proj_v5', 'Architecture', '@', 'indigo', '#5865F2', 1, 1000, 1000);
+                    INSERT INTO contexts VALUES ('ctx_proj_ops', 'proj_v5', 'Operations', '!', 'amber', '#F59E0B', 2, 1000, 1000);
+                    INSERT INTO contexts VALUES ('ctx_proj_unused', 'proj_v5', 'Unused', '?', 'cyan', '#06B6D4', 3, 1000, 1000);
+                    INSERT INTO entry_types VALUES ('type_global_note', NULL, 'Note', '#', 'slate', '#94A3B8', 1, 0, 0);
+                    INSERT INTO entry_types VALUES ('type_proj_dec', 'proj_v5', 'Decision', '*', 'emerald', '#23A55A', 1, 1000, 1000);
+                    INSERT INTO kanban_tasks VALUES ('tsk_chan_a', 'proj_v5', 'kcol_v5', 'cat_v5_a', NULL, 'ctx_proj_arch', 'Channel A Task', '', 'planned', 'normal', 0, 'C:\\Vault\\projects\\v5\\kanban\\t1.json', NULL, 1005, 1005);
+                    INSERT INTO kanban_tasks VALUES ('tsk_serverwide', 'proj_v5', 'kcol_v5', NULL, NULL, 'ctx_proj_ops', 'Serverwide Task', '', 'planned', 'normal', 1, 'C:\\Vault\\projects\\v5\\kanban\\t2.json', NULL, 1006, 1006);
+                    PRAGMA user_version = 5;",
+                )
+                .unwrap();
+
+            v5_conn
+                .execute(
+                    "INSERT INTO entries VALUES ('ent_v5_1', 'proj_v5', 'cat_v5_a', 'ctx_proj_arch', 'type_proj_dec', 'Preserve exact text   ', '', ?1, 0, NULL, 1003, 999999)",
+                    params![entry_md_path.to_string_lossy().to_string()],
+                )
+                .unwrap();
+            v5_conn
+                .execute(
+                    "INSERT INTO entries VALUES ('ent_v5_global', 'proj_v5', 'cat_v5_b', 'ctx_global_arch', 'type_global_note', 'Global ref entry', '', 'C:\\Vault\\projects\\v5\\categories\\beta\\e2.md', 0, NULL, 1004, 888888)",
+                    [],
+                )
+                .unwrap();
+        }
+
+        let migrated = open_database(&db_path).expect("V5 database must migrate cleanly to V6");
+
+        let ver: i64 = migrated
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(ver, 6);
+
+        /* Channel A has 3 cloned project contexts; Channel B has 3 cloned project contexts (Global Architecture shares the same name and reuses Channel B's Architecture clone) */
+        let ctx_a_count: i64 = migrated
+            .query_row(
+                "SELECT COUNT(*) FROM contexts WHERE category_id = 'cat_v5_a'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let ctx_b_count: i64 = migrated
+            .query_row(
+                "SELECT COUNT(*) FROM contexts WHERE category_id = 'cat_v5_b'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(ctx_a_count, 3);
+        assert_eq!(ctx_b_count, 3);
+
+        /* Channel B also received a clone of the global Note entry type referenced by ent_v5_global */
+        let type_a_count: i64 = migrated
+            .query_row(
+                "SELECT COUNT(*) FROM entry_types WHERE category_id = 'cat_v5_a'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let type_b_count: i64 = migrated
+            .query_row(
+                "SELECT COUNT(*) FROM entry_types WHERE category_id = 'cat_v5_b'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(type_a_count, 1);
+        assert_eq!(type_b_count, 2);
+
+        /* Entry 1 was remapped to Channel A's cloned context & type without changing text/updated_at/disk */
+        let (ent1_ctx, ent1_type, ent1_body, ent1_updated): (String, String, String, i64) = migrated
+            .query_row(
+                "SELECT context_id, entry_type_id, body_markdown, updated_at FROM entries WHERE id = 'ent_v5_1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_ne!(ent1_ctx, "ctx_proj_arch");
+        assert_ne!(ent1_type, "type_proj_dec");
+        assert_eq!(ent1_body, "Preserve exact text   ");
+        assert_eq!(ent1_updated, 999999);
+        assert_eq!(fs::read_to_string(&entry_md_path).unwrap(), original_disk_md);
+
+        let ent1_ctx_cat: String = migrated
+            .query_row(
+                "SELECT category_id FROM contexts WHERE id = ?1",
+                params![ent1_ctx],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(ent1_ctx_cat, "cat_v5_a");
+
+        /* Entry 2's global context & type were cloned/remapped onto Channel B */
+        let (ent2_ctx_cat, ent2_type_cat): (String, String) = migrated
+            .query_row(
+                "SELECT c.category_id, et.category_id
+                 FROM entries e
+                 INNER JOIN contexts c ON c.id = e.context_id
+                 INNER JOIN entry_types et ON et.id = e.entry_type_id
+                 WHERE e.id = 'ent_v5_global'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(ent2_ctx_cat, "cat_v5_b");
+        assert_eq!(ent2_type_cat, "cat_v5_b");
+
+        /* Channel-bound kanban task remapped to Channel A clone; serverwide task kept legacy ref */
+        let tsk_chan_ctx: String = migrated
+            .query_row(
+                "SELECT context_id FROM kanban_tasks WHERE id = 'tsk_chan_a'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(tsk_chan_ctx, ent1_ctx);
+
+        let tsk_serverwide_ctx: String = migrated
+            .query_row(
+                "SELECT context_id FROM kanban_tasks WHERE id = 'tsk_serverwide'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(tsk_serverwide_ctx, "ctx_proj_ops");
+
+        /* Unreferenced legacy project rows deleted, referenced serverwide legacy row kept */
+        let unreferenced_remaining: i64 = migrated
+            .query_row(
+                "SELECT COUNT(*) FROM contexts WHERE id IN ('ctx_proj_arch', 'ctx_proj_unused')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(unreferenced_remaining, 0);
+
+        let serverwide_ref_exists: i64 = migrated
+            .query_row(
+                "SELECT COUNT(*) FROM contexts WHERE id = 'ctx_proj_ops'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(serverwide_ref_exists, 1);
+
+        let legacy_types_remaining: i64 = migrated
+            .query_row(
+                "SELECT COUNT(*) FROM entry_types WHERE project_id = 'proj_v5' AND category_id IS NULL",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(legacy_types_remaining, 0);
+
+        /* New channel created post-migration starts with empty metadata */
+        migrated
+            .execute(
+                "INSERT INTO categories (id, project_id, name, name_normalized, slug, vault_folder_path, created_at, updated_at)
+                 VALUES ('cat_v6_new', 'proj_v5', 'Fresh', 'fresh', 'fresh', 'C:\\Vault\\projects\\v5\\categories\\fresh', 2000, 2000)",
+                [],
+            )
+            .unwrap();
+        let fresh_ctx_count: i64 = migrated
+            .query_row(
+                "SELECT COUNT(*) FROM contexts WHERE category_id = 'cat_v6_new'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let fresh_type_count: i64 = migrated
+            .query_row(
+                "SELECT COUNT(*) FROM entry_types WHERE category_id = 'cat_v6_new'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(fresh_ctx_count, 0);
+        assert_eq!(fresh_type_count, 0);
+
+        drop(migrated);
+        let _ = fs::remove_dir_all(&sandbox);
+    }
+
+    #[test]
+    fn migrates_v5_light_themes_to_v6_fk_safely_and_softens_existing_presets() {
+        let sandbox = env::temp_dir().join(format!("stp_v5_v6_theme_{}", Uuid::new_v4()));
+        fs::create_dir_all(&sandbox).unwrap();
+        let db_path = sandbox.join("v5_themes.db");
+
+        {
+            let v5_conn = Connection::open(&db_path).unwrap();
+            v5_conn
+                .execute_batch(
+                    "PRAGMA foreign_keys = ON;
+                    CREATE TABLE theme_presets (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        name TEXT NOT NULL UNIQUE,
+                        sort_order INTEGER NOT NULL,
+                        is_high_contrast INTEGER NOT NULL DEFAULT 0 CHECK (is_high_contrast IN (0, 1)),
+                        bg_rail_hex TEXT NOT NULL,
+                        bg_sidebar_hex TEXT NOT NULL,
+                        bg_primary_hex TEXT NOT NULL,
+                        bg_elevated_hex TEXT NOT NULL,
+                        bg_input_hex TEXT NOT NULL,
+                        text_primary_hex TEXT NOT NULL,
+                        text_secondary_hex TEXT NOT NULL,
+                        text_muted_hex TEXT NOT NULL,
+                        border_subtle_hex TEXT NOT NULL,
+                        accent_hex TEXT NOT NULL,
+                        success_hex TEXT NOT NULL,
+                        warning_hex TEXT NOT NULL,
+                        danger_hex TEXT NOT NULL
+                    );
+                    CREATE TABLE theme_settings (
+                        id INTEGER PRIMARY KEY CHECK (id = 1),
+                        active_preset_id TEXT NOT NULL DEFAULT 'discord_ash' REFERENCES theme_presets(id),
+                        use_custom_accent INTEGER NOT NULL DEFAULT 0,
+                        custom_accent_hex TEXT NOT NULL DEFAULT '#5865F2',
+                        ui_density TEXT NOT NULL DEFAULT 'normal',
+                        sidebar_width_px INTEGER NOT NULL DEFAULT 256,
+                        corner_style TEXT NOT NULL DEFAULT 'sharp',
+                        gradient_mode TEXT NOT NULL DEFAULT 'subtle',
+                        font_size_px INTEGER NOT NULL DEFAULT 15,
+                        category_color_theme_enabled INTEGER NOT NULL DEFAULT 1,
+                        server_themes_enabled INTEGER NOT NULL DEFAULT 1,
+                        show_channel_entry_counts INTEGER NOT NULL DEFAULT 1,
+                        language TEXT NOT NULL DEFAULT 'en',
+                        updated_at INTEGER NOT NULL
+                    );
+                    CREATE TABLE projects (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        name TEXT NOT NULL,
+                        slug TEXT NOT NULL UNIQUE,
+                        initials TEXT NOT NULL,
+                        icon_image_path TEXT,
+                        icon_bg_hex TEXT NOT NULL DEFAULT '#313338',
+                        theme_preset_id TEXT REFERENCES theme_presets(id) ON DELETE SET NULL,
+                        theme_accent_hex TEXT,
+                        theme_corner_style TEXT,
+                        theme_gradient_mode TEXT,
+                        overview_markdown TEXT NOT NULL DEFAULT '',
+                        vault_folder_path TEXT NOT NULL UNIQUE,
+                        sort_order INTEGER NOT NULL DEFAULT 0,
+                        is_archived INTEGER NOT NULL DEFAULT 0,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    );
+                    INSERT INTO theme_presets VALUES
+                        ('discord_ash', 'Charcoal Gold Dark', 1, 0, '#111215', '#17181C', '#1D1F24', '#252830', '#292C35', '#F4F5F7', '#B8BDC7', '#858B98', '#2E323C', '#E5B842', '#2DC770', '#F0B232', '#F23F43'),
+                        ('hc_gold_black', 'High Contrast Gold on Black', 3, 1, '#000000', '#000000', '#000000', '#0F0D00', '#171400', '#FFD700', '#FFE866', '#CCB000', '#FFD700', '#FFD700', '#00FF88', '#FFAE00', '#FF4444'),
+                        ('tokyo_storm', 'Tokyo Night Storm', 7, 0, '#16161E', '#1A1B26', '#24283B', '#292E42', '#1F2335', '#C0CAF5', '#A9B1D6', '#737AA2', '#3B4261', '#7AA2F7', '#9ECE6A', '#E0AF68', '#F7768E'),
+                        ('emerald_canopy', 'Emerald Canopy', 10, 0, '#091410', '#0F201A', '#152B23', '#1D392E', '#234538', '#ECFDF5', '#A7F3D0', '#6EE7B7', '#2A5243', '#10B981', '#34D399', '#FBBF24', '#F87171'),
+                        ('sandstone_warm', 'Sandstone Warm Light', 18, 0, '#DDD6CA', '#EAE4DA', '#F5F1EA', '#FFFFFF', '#EAE4DA', '#1F1C18', '#4A443C', '#787065', '#D4CCC0', '#B45309', '#15803D', '#B45309', '#B91C1C'),
+                        ('paper_daylight', 'Paper Daylight', 19, 0, '#E2E8F0', '#F1F5F9', '#FFFFFF', '#F8FAFC', '#F1F5F9', '#0F172A', '#334155', '#64748B', '#CBD5E1', '#2563EB', '#16A34A', '#D97706', '#DC2626'),
+                        ('mint_studio_light', 'Mint Studio Light', 20, 0, '#D5E6DF', '#E6F2ED', '#F6FBF9', '#FFFFFF', '#E6F2ED', '#0F2920', '#2C4F42', '#5A7D70', '#C2DBD1', '#059669', '#16A34A', '#D97706', '#DC2626');
+                    INSERT INTO theme_settings VALUES (1, 'paper_daylight', 0, '#E5B842', 'normal', 256, 'sharp', 'subtle', 15, 1, 1, 1, 'en', 500);
+                    INSERT INTO projects VALUES ('proj_light', 'Light Server', 'light_server', 'LS', NULL, '#313338', 'sandstone_warm', NULL, NULL, NULL, '', 'C:\\Vault\\projects\\light', 0, 0, 100, 100);
+                    INSERT INTO projects VALUES ('proj_dark', 'Dark Server', 'dark_server', 'DS', NULL, '#313338', 'tokyo_storm', NULL, NULL, NULL, '', 'C:\\Vault\\projects\\dark', 1, 0, 101, 101);
+                    PRAGMA user_version = 5;",
+                )
+                .unwrap();
+        }
+
+        let migrated = open_database(&db_path).expect("V5 Light theme DB must migrate to V6 without FK error");
+
+        let user_ver: i64 = migrated
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(user_ver, 6);
+
+        let preset_count: i64 = migrated
+            .query_row("SELECT COUNT(*) FROM theme_presets", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(preset_count, 34);
+
+        let light_count: i64 = migrated
+            .query_row(
+                "SELECT COUNT(*) FROM theme_presets WHERE id IN ('sandstone_warm', 'paper_daylight', 'mint_studio_light')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(light_count, 0);
+
+        let active_preset: String = migrated
+            .query_row("SELECT active_preset_id FROM theme_settings WHERE id = 1", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(active_preset, "discord_ash");
+
+        let light_proj_preset: Option<String> = migrated
+            .query_row("SELECT theme_preset_id FROM projects WHERE id = 'proj_light'", [], |r| r.get(0))
+            .unwrap();
+        assert!(light_proj_preset.is_none());
+
+        let dark_proj_preset: Option<String> = migrated
+            .query_row("SELECT theme_preset_id FROM projects WHERE id = 'proj_dark'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(dark_proj_preset.as_deref(), Some("tokyo_storm"));
+
+        let (emerald_accent, emerald_success): (String, String) = migrated
+            .query_row(
+                "SELECT accent_hex, success_hex FROM theme_presets WHERE id = 'emerald_canopy'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(emerald_accent, "#6DB396");
+        assert_eq!(emerald_success, "#5AA37E");
+
+        let hc_gold_accent: String = migrated
+            .query_row(
+                "SELECT accent_hex FROM theme_presets WHERE id = 'hc_gold_black'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(hc_gold_accent, "#D8BF6B");
+
+        drop(migrated);
         let _ = fs::remove_dir_all(&sandbox);
     }
 }

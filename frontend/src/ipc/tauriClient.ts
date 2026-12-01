@@ -150,9 +150,11 @@ export const tauriClient = {
   deleteCategory: (categoryId: string) =>
     invoke<void>("delete_category_cmd", { categoryId }),
 
-  /* Contexts and Entry Types */
-  listContexts: (projectId: string) =>
-    invoke<EntryContext[]>("list_contexts_cmd", { projectId }),
+  /* Contexts and Entry Types (channel-scoped; project-wide contexts for Kanban display) */
+  listContexts: (categoryId: string) =>
+    invoke<EntryContext[]>("list_contexts_cmd", { categoryId }),
+  listProjectContexts: (projectId: string) =>
+    invoke<EntryContext[]>("list_project_contexts_cmd", { projectId }),
   createContext: (input: NewContextInput) =>
     invoke<EntryContext>("create_context_cmd", { input }),
   updateContext: (input: UpdateContextInput) =>
@@ -160,8 +162,8 @@ export const tauriClient = {
   deleteContext: (contextId: string) =>
     invoke<void>("delete_context_cmd", { contextId }),
 
-  listEntryTypes: (projectId: string) =>
-    invoke<EntryType[]>("list_entry_types_cmd", { projectId }),
+  listEntryTypes: (categoryId: string) =>
+    invoke<EntryType[]>("list_entry_types_cmd", { categoryId }),
   createEntryType: (input: NewEntryTypeInput) =>
     invoke<EntryType>("create_entry_type_cmd", { input }),
   updateEntryType: (input: UpdateEntryTypeInput) =>

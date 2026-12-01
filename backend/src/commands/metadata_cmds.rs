@@ -23,6 +23,16 @@ use tauri::{AppHandle, State};
 #[tauri::command]
 pub fn list_contexts_cmd(
     state: State<'_, AppState>,
+    category_id: String,
+) -> Result<Vec<EntryContext>, AppError> {
+    state.ensure_unlocked()?;
+    let session = state.lock_session();
+    metadata_repo::list_contexts_for_category(&session.db, &category_id)
+}
+
+#[tauri::command]
+pub fn list_project_contexts_cmd(
+    state: State<'_, AppState>,
     project_id: String,
 ) -> Result<Vec<EntryContext>, AppError> {
     state.ensure_unlocked()?;
@@ -37,6 +47,17 @@ pub fn create_context_cmd(
     input: NewContextInput,
 ) -> Result<EntryContext, AppError> {
     state.ensure_unlocked()?;
+    if input
+        .category_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .is_none()
+    {
+        return Err(AppError::Validation(
+            "Channel (categoryId) is required to create a context".to_string(),
+        ));
+    }
     let created = {
         let session = state.lock_session();
         metadata_repo::create_context(&session.db, &input)?
@@ -45,7 +66,7 @@ pub fn create_context_cmd(
         &app,
         WorkspaceSyncScope::Metadata,
         created.project_id.clone(),
-        None,
+        created.category_id.clone(),
     );
     Ok(created)
 }
@@ -65,13 +86,13 @@ pub fn update_context_cmd(
         &app,
         WorkspaceSyncScope::Metadata,
         updated.project_id.clone(),
-        None,
+        updated.category_id.clone(),
     );
     emit_workspace_sync(
         &app,
         WorkspaceSyncScope::Entries,
         updated.project_id.clone(),
-        None,
+        updated.category_id.clone(),
     );
     emit_workspace_sync(
         &app,
@@ -89,14 +110,27 @@ pub fn delete_context_cmd(
     context_id: String,
 ) -> Result<(), AppError> {
     state.ensure_unlocked()?;
-    let project_id = {
+    let (project_id, category_id) = {
         let session = state.lock_session();
         let existing = metadata_repo::get_context_by_id(&session.db, &context_id).ok();
         metadata_repo::delete_context(&session.db, &context_id)?;
-        existing.and_then(|c| c.project_id)
+        (
+            existing.as_ref().and_then(|c| c.project_id.clone()),
+            existing.and_then(|c| c.category_id),
+        )
     };
-    emit_workspace_sync(&app, WorkspaceSyncScope::Metadata, project_id.clone(), None);
-    emit_workspace_sync(&app, WorkspaceSyncScope::Entries, project_id.clone(), None);
+    emit_workspace_sync(
+        &app,
+        WorkspaceSyncScope::Metadata,
+        project_id.clone(),
+        category_id.clone(),
+    );
+    emit_workspace_sync(
+        &app,
+        WorkspaceSyncScope::Entries,
+        project_id.clone(),
+        category_id,
+    );
     emit_workspace_sync(&app, WorkspaceSyncScope::Kanban, project_id, None);
     Ok(())
 }
@@ -104,11 +138,11 @@ pub fn delete_context_cmd(
 #[tauri::command]
 pub fn list_entry_types_cmd(
     state: State<'_, AppState>,
-    project_id: String,
+    category_id: String,
 ) -> Result<Vec<EntryType>, AppError> {
     state.ensure_unlocked()?;
     let session = state.lock_session();
-    metadata_repo::list_entry_types_for_project(&session.db, &project_id)
+    metadata_repo::list_entry_types_for_category(&session.db, &category_id)
 }
 
 #[tauri::command]
@@ -118,6 +152,17 @@ pub fn create_entry_type_cmd(
     input: NewEntryTypeInput,
 ) -> Result<EntryType, AppError> {
     state.ensure_unlocked()?;
+    if input
+        .category_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .is_none()
+    {
+        return Err(AppError::Validation(
+            "Channel (categoryId) is required to create an entry type".to_string(),
+        ));
+    }
     let created = {
         let session = state.lock_session();
         metadata_repo::create_entry_type(&session.db, &input)?
@@ -126,7 +171,7 @@ pub fn create_entry_type_cmd(
         &app,
         WorkspaceSyncScope::Metadata,
         created.project_id.clone(),
-        None,
+        created.category_id.clone(),
     );
     Ok(created)
 }
@@ -146,13 +191,13 @@ pub fn update_entry_type_cmd(
         &app,
         WorkspaceSyncScope::Metadata,
         updated.project_id.clone(),
-        None,
+        updated.category_id.clone(),
     );
     emit_workspace_sync(
         &app,
         WorkspaceSyncScope::Entries,
         updated.project_id.clone(),
-        None,
+        updated.category_id.clone(),
     );
     Ok(updated)
 }
@@ -164,13 +209,21 @@ pub fn delete_entry_type_cmd(
     type_id: String,
 ) -> Result<(), AppError> {
     state.ensure_unlocked()?;
-    let project_id = {
+    let (project_id, category_id) = {
         let session = state.lock_session();
         let existing = metadata_repo::get_entry_type_by_id(&session.db, &type_id).ok();
         metadata_repo::delete_entry_type(&session.db, &type_id)?;
-        existing.and_then(|t| t.project_id)
+        (
+            existing.as_ref().and_then(|t| t.project_id.clone()),
+            existing.and_then(|t| t.category_id),
+        )
     };
-    emit_workspace_sync(&app, WorkspaceSyncScope::Metadata, project_id.clone(), None);
-    emit_workspace_sync(&app, WorkspaceSyncScope::Entries, project_id, None);
+    emit_workspace_sync(
+        &app,
+        WorkspaceSyncScope::Metadata,
+        project_id.clone(),
+        category_id.clone(),
+    );
+    emit_workspace_sync(&app, WorkspaceSyncScope::Entries, project_id, category_id);
     Ok(())
 }

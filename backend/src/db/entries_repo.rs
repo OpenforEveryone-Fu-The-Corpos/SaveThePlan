@@ -44,6 +44,8 @@ pub fn create_entry(conn: &mut Connection, input: &NewEntryInput) -> Result<Entr
         ));
     }
 
+    let body_markdown = input.body_markdown.trim_end().to_string();
+
     let project = get_project_by_id(conn, &input.project_id)?;
     let category = get_category_by_id(conn, &input.category_id)?;
     if category.project_id != project.id {
@@ -55,6 +57,7 @@ pub fn create_entry(conn: &mut Connection, input: &NewEntryInput) -> Result<Entr
     validate_optional_metadata_scope(
         conn,
         &project.id,
+        &category.id,
         input.context_id.as_deref(),
         input.entry_type_id.as_deref(),
     )?;
@@ -81,7 +84,7 @@ pub fn create_entry(conn: &mut Connection, input: &NewEntryInput) -> Result<Entr
         }
     }
 
-    let parsed = parse_entry_markdown(&input.body_markdown);
+    let parsed = parse_entry_markdown(&body_markdown);
     let search_tags_cache = build_search_tags_cache(&parsed, &staged_attachments);
 
     let vault_file_path = entry_vault_buf.to_string_lossy().to_string();
@@ -100,7 +103,7 @@ pub fn create_entry(conn: &mut Connection, input: &NewEntryInput) -> Result<Entr
             category.id,
             input.context_id,
             input.entry_type_id,
-            input.body_markdown,
+            body_markdown,
             search_tags_cache,
             vault_file_path,
             now_ms,
@@ -152,9 +155,12 @@ pub fn update_entry(conn: &mut Connection, input: &UpdateEntryInput) -> Result<E
         ));
     }
 
+    let body_markdown = input.body_markdown.trim_end().to_string();
+
     validate_optional_metadata_scope(
         conn,
         &existing.project_id,
+        &existing.category_id,
         input.context_id.as_deref(),
         input.entry_type_id.as_deref(),
     )?;
@@ -166,7 +172,7 @@ pub fn update_entry(conn: &mut Connection, input: &UpdateEntryInput) -> Result<E
     ensure_write_targets_inside(&vault_root, &entry_write_targets(entry_file))?;
 
     let category = get_category_by_id(conn, &existing.category_id)?;
-    let parsed = parse_entry_markdown(&input.body_markdown);
+    let parsed = parse_entry_markdown(&body_markdown);
     let attachment_names: Vec<&str> = existing
         .attachments
         .iter()
@@ -187,7 +193,7 @@ pub fn update_entry(conn: &mut Connection, input: &UpdateEntryInput) -> Result<E
         params![
             input.context_id,
             input.entry_type_id,
-            input.body_markdown,
+            body_markdown,
             search_tags_cache,
             now_ms,
             input.id,
@@ -424,28 +430,29 @@ fn query_linked_task_for_entry(
 fn validate_optional_metadata_scope(
     conn: &Connection,
     project_id: &str,
+    category_id: &str,
     context_id: Option<&str>,
     entry_type_id: Option<&str>,
 ) -> Result<(), AppError> {
     if let Some(cid) = context_id {
         let ctx = get_context_by_id(conn, cid)?;
-        if let Some(owner_pid) = ctx.project_id {
-            if owner_pid != project_id {
-                return Err(AppError::Validation(
-                    "Selected context belongs to a different project".to_string(),
-                ));
-            }
+        if ctx.project_id.as_deref() != Some(project_id)
+            || ctx.category_id.as_deref() != Some(category_id)
+        {
+            return Err(AppError::Validation(
+                "Selected context does not belong to this channel".to_string(),
+            ));
         }
     }
 
     if let Some(tid) = entry_type_id {
         let et = get_entry_type_by_id(conn, tid)?;
-        if let Some(owner_pid) = et.project_id {
-            if owner_pid != project_id {
-                return Err(AppError::Validation(
-                    "Selected entry type belongs to a different project".to_string(),
-                ));
-            }
+        if et.project_id.as_deref() != Some(project_id)
+            || et.category_id.as_deref() != Some(category_id)
+        {
+            return Err(AppError::Validation(
+                "Selected entry type does not belong to this channel".to_string(),
+            ));
         }
     }
 
@@ -819,6 +826,303 @@ mod tests {
         delete_entry(&mut conn, &vault_root, &entry.id).unwrap();
         assert!(get_entry_by_id(&conn, &entry.id).is_err());
         assert!(!entry_file.exists());
+
+        drop(conn);
+        let _ = fs::remove_dir_all(&sandbox);
+    }
+
+    #[test]
+    fn rejects_cross_channel_and_global_contexts_and_entry_types_on_create_and_update() {
+        use crate::db::metadata_repo::{create_context, create_entry_type};
+        use crate::domain::models::{NewContextInput, NewEntryTypeInput};
+
+        let sandbox = env::temp_dir().join(format!("stp_entry_scope_{}", Uuid::new_v4()));
+        let vault_root = sandbox.join("vault");
+        let mut conn = open_database(&vault_root.join("index").join("savetheplan.db")).unwrap();
+
+        let proj = create_project(
+            &mut conn,
+            &vault_root,
+            &NewProjectInput {
+                name: "Scope Guard".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let ch_a = create_category(
+            &mut conn,
+            &NewCategoryInput {
+                project_id: proj.id.clone(),
+                name: "channel a".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let ch_b = create_category(
+            &mut conn,
+            &NewCategoryInput {
+                project_id: proj.id.clone(),
+                name: "channel b".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let ctx_a = create_context(
+            &conn,
+            &NewContextInput {
+                project_id: Some(proj.id.clone()),
+                category_id: Some(ch_a.id.clone()),
+                name: "Design".to_string(),
+                symbol: "@".to_string(),
+                color_preset: "indigo".to_string(),
+                color_hex: "#5865F2".to_string(),
+            },
+        )
+        .unwrap();
+        let ctx_b = create_context(
+            &conn,
+            &NewContextInput {
+                project_id: Some(proj.id.clone()),
+                category_id: Some(ch_b.id.clone()),
+                name: "Ops".to_string(),
+                symbol: "!".to_string(),
+                color_preset: "amber".to_string(),
+                color_hex: "#F59E0B".to_string(),
+            },
+        )
+        .unwrap();
+        let type_a = create_entry_type(
+            &conn,
+            &NewEntryTypeInput {
+                project_id: Some(proj.id.clone()),
+                category_id: Some(ch_a.id.clone()),
+                name: "Decision".to_string(),
+                symbol: "*".to_string(),
+                color_preset: "emerald".to_string(),
+                color_hex: "#4A9E73".to_string(),
+            },
+        )
+        .unwrap();
+        let type_b = create_entry_type(
+            &conn,
+            &NewEntryTypeInput {
+                project_id: Some(proj.id.clone()),
+                category_id: Some(ch_b.id.clone()),
+                name: "Note".to_string(),
+                symbol: "#".to_string(),
+                color_preset: "slate".to_string(),
+                color_hex: "#94A3B8".to_string(),
+            },
+        )
+        .unwrap();
+
+        /* Global fallback IDs must be rejected on channel entry creation */
+        assert!(create_entry(
+            &mut conn,
+            &NewEntryInput {
+                project_id: proj.id.clone(),
+                category_id: ch_a.id.clone(),
+                context_id: Some("ctx_architecture".to_string()),
+                entry_type_id: None,
+                body_markdown: "Global context attempt".to_string(),
+                attachment_source_paths: Vec::new(),
+            },
+        )
+        .is_err());
+        assert!(create_entry(
+            &mut conn,
+            &NewEntryInput {
+                project_id: proj.id.clone(),
+                category_id: ch_a.id.clone(),
+                context_id: None,
+                entry_type_id: Some("type_decision".to_string()),
+                body_markdown: "Global type attempt".to_string(),
+                attachment_source_paths: Vec::new(),
+            },
+        )
+        .is_err());
+
+        /* Cross-channel context and type must be rejected on create */
+        assert!(create_entry(
+            &mut conn,
+            &NewEntryInput {
+                project_id: proj.id.clone(),
+                category_id: ch_a.id.clone(),
+                context_id: Some(ctx_b.id.clone()),
+                entry_type_id: None,
+                body_markdown: "Cross-channel context attempt".to_string(),
+                attachment_source_paths: Vec::new(),
+            },
+        )
+        .is_err());
+        assert!(create_entry(
+            &mut conn,
+            &NewEntryInput {
+                project_id: proj.id.clone(),
+                category_id: ch_a.id.clone(),
+                context_id: Some(ctx_a.id.clone()),
+                entry_type_id: Some(type_b.id.clone()),
+                body_markdown: "Cross-channel type attempt".to_string(),
+                attachment_source_paths: Vec::new(),
+            },
+        )
+        .is_err());
+
+        /* Same-channel metadata succeeds */
+        let created = create_entry(
+            &mut conn,
+            &NewEntryInput {
+                project_id: proj.id.clone(),
+                category_id: ch_a.id.clone(),
+                context_id: Some(ctx_a.id.clone()),
+                entry_type_id: Some(type_a.id.clone()),
+                body_markdown: "Valid channel-scoped entry".to_string(),
+                attachment_source_paths: Vec::new(),
+            },
+        )
+        .unwrap();
+
+        /* Cross-channel and global metadata must also be rejected on update */
+        assert!(update_entry(
+            &mut conn,
+            &UpdateEntryInput {
+                id: created.id.clone(),
+                context_id: Some(ctx_b.id),
+                entry_type_id: Some(type_a.id.clone()),
+                body_markdown: "Attempt cross-channel update".to_string(),
+            },
+        )
+        .is_err());
+        assert!(update_entry(
+            &mut conn,
+            &UpdateEntryInput {
+                id: created.id.clone(),
+                context_id: Some(ctx_a.id),
+                entry_type_id: Some("type_note".to_string()),
+                body_markdown: "Attempt global type update".to_string(),
+            },
+        )
+        .is_err());
+        assert!(update_entry(
+            &mut conn,
+            &UpdateEntryInput {
+                id: created.id.clone(),
+                context_id: None,
+                entry_type_id: Some(type_b.id),
+                body_markdown: "Attempt cross-channel type update".to_string(),
+            },
+        )
+        .is_err());
+
+        drop(conn);
+        let _ = fs::remove_dir_all(&sandbox);
+    }
+
+    #[test]
+    fn trims_trailing_whitespace_on_create_and_update_across_sqlite_fts5_and_vault() {
+        use crate::db::search_repo::search_workspace;
+
+        let sandbox = env::temp_dir().join(format!("stp_entry_trim_{}", Uuid::new_v4()));
+        let vault_root = sandbox.join("vault");
+        let mut conn = open_database(&vault_root.join("index").join("savetheplan.db")).unwrap();
+
+        let proj = create_project(
+            &mut conn,
+            &vault_root,
+            &NewProjectInput {
+                name: "Whitespace Trim".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let channel = create_category(
+            &mut conn,
+            &NewCategoryInput {
+                project_id: proj.id.clone(),
+                name: "notes".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        /* Exact R3 acceptance example */
+        let created = create_entry(
+            &mut conn,
+            &NewEntryInput {
+                project_id: proj.id.clone(),
+                category_id: channel.id.clone(),
+                context_id: None,
+                entry_type_id: None,
+                body_markdown: "Meine idee ist es diesen satz zu ende zu bringen.   ".to_string(),
+                attachment_source_paths: Vec::new(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            created.body_markdown,
+            "Meine idee ist es diesen satz zu ende zu bringen."
+        );
+        let raw_sqlite_body: String = conn
+            .query_row(
+                "SELECT body_markdown FROM entries WHERE id = ?1",
+                params![created.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            raw_sqlite_body,
+            "Meine idee ist es diesen satz zu ende zu bringen."
+        );
+        let fts_body: String = conn
+            .query_row(
+                "SELECT body_markdown FROM entries_fts WHERE entry_id = ?1",
+                params![created.id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            fts_body,
+            "Meine idee ist es diesen satz zu ende zu bringen."
+        );
+        let vault_md = fs::read_to_string(&created.vault_file_path).unwrap();
+        assert!(vault_md.ends_with("Meine idee ist es diesen satz zu ende zu bringen.\n"));
+        assert!(!vault_md.contains("bringen.   "));
+
+        /* Update preserves leading indentation & internal newlines while trimming trailing spaces/newlines */
+        let updated = update_entry(
+            &mut conn,
+            &UpdateEntryInput {
+                id: created.id.clone(),
+                context_id: None,
+                entry_type_id: None,
+                body_markdown: "    indented header\n\nsecond line   \n  \t ".to_string(),
+            },
+        )
+        .unwrap();
+        assert_eq!(updated.body_markdown, "    indented header\n\nsecond line");
+        let hits = search_workspace(&conn, "indented", Some(&proj.id), 10).unwrap();
+        assert_eq!(hits.entry_hits.len(), 1);
+        let updated_vault_md = fs::read_to_string(&updated.vault_file_path).unwrap();
+        assert!(updated_vault_md.ends_with("    indented header\n\nsecond line\n"));
+
+        /* Attachment-only entry with whitespace-only body trims cleanly to empty string */
+        let attachment_src = sandbox.join("incoming").join("brief.txt");
+        fs::create_dir_all(attachment_src.parent().unwrap()).unwrap();
+        fs::write(&attachment_src, "payload").unwrap();
+        let attach_only = create_entry(
+            &mut conn,
+            &NewEntryInput {
+                project_id: proj.id,
+                category_id: channel.id,
+                context_id: None,
+                entry_type_id: None,
+                body_markdown: "   \t\n  ".to_string(),
+                attachment_source_paths: vec![attachment_src.to_string_lossy().to_string()],
+            },
+        )
+        .unwrap();
+        assert_eq!(attach_only.body_markdown, "");
 
         drop(conn);
         let _ = fs::remove_dir_all(&sandbox);

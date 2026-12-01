@@ -32,8 +32,12 @@ export function applyThemeVariables(
   const project = settings.serverThemesEnabled ? (context?.project ?? null) : null;
 
   const effectivePresetId = project?.themePresetId || settings.activePresetId;
+  const fallbackPreset =
+    presets.find((p) => p.id === settings.activePresetId) ??
+    presets[0] ??
+    DEFAULT_THEME_PRESET;
   const basePreset =
-    presets.find((p) => p.id === effectivePresetId) ?? DEFAULT_THEME_PRESET;
+    presets.find((p) => p.id === effectivePresetId) ?? fallbackPreset;
 
   /* Layer 1 & 2: Global or per-Server accent, corners, and gradient mode */
   let effectiveAccent = project?.themeAccentHex
@@ -64,8 +68,7 @@ export function applyThemeVariables(
 
   if (activeCatColor) {
     effectiveAccent = activeCatColor;
-    const isLightCanvas = isLightSurface(basePreset.bgPrimaryHex);
-    const tintStrength = basePreset.isHighContrast ? 0.08 : isLightCanvas ? 0.1 : 0.13;
+    const tintStrength = basePreset.isHighContrast ? 0.08 : 0.13;
 
     bgRail = mixHex(basePreset.bgRailHex, activeCatColor, tintStrength * 0.85);
     bgSidebar = mixHex(basePreset.bgSidebarHex, activeCatColor, tintStrength);
@@ -185,11 +188,6 @@ export function pickReadableForeground(hex: string): string {
   const [r, g, b] = parseRgbTuple(hex);
   const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   return luminance > 0.58 ? "#111216" : "#FFFFFF";
-}
-
-function isLightSurface(hex: string): boolean {
-  const [r, g, b] = parseRgbTuple(hex);
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.52;
 }
 
 function parseRgbTuple(hex: string): [number, number, number] {

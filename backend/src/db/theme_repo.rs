@@ -8,7 +8,7 @@
 // in all copies and derivative works.
 // ============================================================================
 
-//! SQLite repository for the 20 local Theme Studio presets, Appearance settings, and Security preferences.
+//! SQLite repository for the 34 local Dark and OLED Theme Studio presets, Appearance settings, and Security preferences.
 
 use crate::domain::models::{
     validate_hex_color, CornerStyle, GradientMode, ThemePreset, ThemeSettings, ThemeStudioBundle,
@@ -293,11 +293,11 @@ mod tests {
     use crate::db::connection::open_memory_database;
 
     #[test]
-    fn reads_all_twenty_presets_defaults_to_sharp_corners_and_updates_security_settings() {
+    fn reads_all_thirty_four_presets_defaults_to_sharp_corners_and_updates_security_settings() {
         let conn = open_memory_database().unwrap();
 
         let bundle = get_theme_studio_bundle(&conn).unwrap();
-        assert_eq!(bundle.presets.len(), 20);
+        assert_eq!(bundle.presets.len(), 34);
         assert_eq!(bundle.settings.active_preset_id, "discord_ash");
         assert_eq!(bundle.settings.corner_style, CornerStyle::Sharp);
         assert_eq!(bundle.settings.sidebar_width_px, 256);
@@ -383,5 +383,202 @@ mod tests {
 
         let enabled_sec = set_screen_protection_preference(&conn, true).unwrap();
         assert!(enabled_sec.screen_protection_enabled);
+    }
+
+    fn parse_rgb(hex: &str) -> (f64, f64, f64) {
+        let clean = hex.trim_start_matches('#');
+        let r = u8::from_str_radix(&clean[0..2], 16).unwrap() as f64 / 255.0;
+        let g = u8::from_str_radix(&clean[2..4], 16).unwrap() as f64 / 255.0;
+        let b = u8::from_str_radix(&clean[4..6], 16).unwrap() as f64 / 255.0;
+        (r, g, b)
+    }
+
+    fn relative_luminance(hex: &str) -> f64 {
+        let (r, g, b) = parse_rgb(hex);
+        let linearize = |c: f64| {
+            if c <= 0.03928 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b)
+    }
+
+    fn contrast_ratio(hex_a: &str, hex_b: &str) -> f64 {
+        let l1 = relative_luminance(hex_a);
+        let l2 = relative_luminance(hex_b);
+        let (hi, lo) = if l1 >= l2 { (l1, l2) } else { (l2, l1) };
+        (hi + 0.05) / (lo + 0.05)
+    }
+
+    fn pick_readable_foreground(hex: &str) -> &'static str {
+        let clean = hex.trim_start_matches('#');
+        let r = u8::from_str_radix(&clean[0..2], 16).unwrap() as f64;
+        let g = u8::from_str_radix(&clean[2..4], 16).unwrap() as f64;
+        let b = u8::from_str_radix(&clean[4..6], 16).unwrap() as f64;
+        let perceived_luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
+        if perceived_luminance > 0.58 {
+            "#111216"
+        } else {
+            "#FFFFFF"
+        }
+    }
+
+    fn hsl_saturation(hex: &str) -> f64 {
+        let (r, g, b) = parse_rgb(hex);
+        let max = r.max(g).max(b);
+        let min = r.min(g).min(b);
+        let d = max - min;
+        if d <= f64::EPSILON {
+            return 0.0;
+        }
+        let l = (max + min) / 2.0;
+        if l > 0.5 {
+            d / (2.0 - max - min)
+        } else {
+            d / (max + min)
+        }
+    }
+
+    #[test]
+    fn enforces_zero_light_themes_thirteen_oled_and_eye_friendly_palettes() {
+        let conn = open_memory_database().unwrap();
+        let presets = list_theme_presets(&conn).unwrap();
+        assert_eq!(presets.len(), 34);
+
+        for removed_id in ["sandstone_warm", "paper_daylight", "mint_studio_light"] {
+            assert!(
+                presets.iter().all(|p| p.id != removed_id),
+                "Removed Light preset {removed_id} must not exist"
+            );
+        }
+
+        let oled_ids = [
+            "pure_oled_black",
+            "hc_gold_black",
+            "hc_ice_black",
+            "oled_warm_amber",
+            "oled_muted_sage",
+            "oled_soft_slate",
+            "oled_indigo_night",
+            "oled_terracotta",
+            "oled_graphite",
+            "oled_deep_ocean",
+            "oled_lavender_mist",
+            "oled_sepia_ink",
+            "oled_nordic_night",
+        ];
+
+        let mut oled_count = 0usize;
+        let mut dark_count = 0usize;
+
+        let forbidden_harsh = [
+            "#FFD700", "#00FF88", "#00E5FF", "#7DF9FF", "#00FF9D", "#50FA7B", "#2DC770",
+            "#FFFFFF", "#10B981", "#34D399",
+        ];
+
+        for preset in &presets {
+            let bg_lum = relative_luminance(&preset.bg_primary_hex);
+            let elevated_lum = relative_luminance(&preset.bg_elevated_hex);
+            assert!(
+                bg_lum < 0.06,
+                "Preset {} bg_primary_hex {} has Light luminance {bg_lum}",
+                preset.id,
+                preset.bg_primary_hex
+            );
+            assert!(
+                elevated_lum < 0.09,
+                "Preset {} bg_elevated_hex {} has high luminance {elevated_lum}",
+                preset.id,
+                preset.bg_elevated_hex
+            );
+
+            if oled_ids.contains(&preset.id.as_str()) {
+                oled_count += 1;
+                assert!(
+                    bg_lum <= 0.002,
+                    "OLED preset {} bg_primary_hex {} must have luminance <= 0.002 (got {bg_lum})",
+                    preset.id,
+                    preset.bg_primary_hex
+                );
+            } else {
+                dark_count += 1;
+                assert!(
+                    bg_lum > 0.002,
+                    "Dark preset {} should not collide with OLED threshold (got {bg_lum})",
+                    preset.id
+                );
+            }
+
+            assert_ne!(
+                preset.text_primary_hex, "#FFFFFF",
+                "Preset {} must avoid pure #FFFFFF glare",
+                preset.id
+            );
+
+            let primary_contrast = contrast_ratio(&preset.text_primary_hex, &preset.bg_primary_hex);
+            assert!(
+                primary_contrast >= 7.0,
+                "Preset {} primary contrast too low: {primary_contrast:.2}",
+                preset.id
+            );
+
+            let accent_contrast = contrast_ratio(&preset.accent_hex, &preset.bg_primary_hex);
+            assert!(
+                accent_contrast >= 4.5,
+                "Preset {} accent contrast too low: {accent_contrast:.2}",
+                preset.id
+            );
+
+            let fg = pick_readable_foreground(&preset.accent_hex);
+            let fg_on_accent_contrast = contrast_ratio(fg, &preset.accent_hex);
+            assert!(
+                fg_on_accent_contrast >= 4.5,
+                "Preset {} readable foreground {fg} on accent {} contrast too low: {fg_on_accent_contrast:.4}",
+                preset.id,
+                preset.accent_hex
+            );
+
+            for color in [
+                &preset.text_primary_hex,
+                &preset.text_secondary_hex,
+                &preset.text_muted_hex,
+                &preset.accent_hex,
+                &preset.success_hex,
+                &preset.warning_hex,
+                &preset.danger_hex,
+            ] {
+                assert!(
+                    !forbidden_harsh.contains(&color.as_str()),
+                    "Preset {} contains unsoftened color {color}",
+                    preset.id
+                );
+                let sat = hsl_saturation(color);
+                assert!(
+                    sat <= 0.68,
+                    "Preset {} color {color} exceeds max saturation 0.68 ({sat:.3})",
+                    preset.id
+                );
+            }
+        }
+
+        assert_eq!(oled_count, 13);
+        assert_eq!(dark_count, 21);
+
+        let emerald = get_theme_preset_by_id(&conn, "emerald_canopy").unwrap();
+        assert_eq!(emerald.accent_hex, "#6DB396");
+        assert_eq!(emerald.success_hex, "#5AA37E");
+
+        let hc_gold = get_theme_preset_by_id(&conn, "hc_gold_black").unwrap();
+        assert_eq!(hc_gold.accent_hex, "#D8BF6B");
+        assert_eq!(hc_gold.success_hex, "#58AD7C");
+
+        let hc_ice = get_theme_preset_by_id(&conn, "hc_ice_black").unwrap();
+        assert_eq!(hc_ice.accent_hex, "#6AC4D1");
+        assert_eq!(hc_ice.success_hex, "#57AD86");
+
+        let dracula = get_theme_preset_by_id(&conn, "dracula_vault").unwrap();
+        assert_eq!(dracula.success_hex, "#64B882");
     }
 }

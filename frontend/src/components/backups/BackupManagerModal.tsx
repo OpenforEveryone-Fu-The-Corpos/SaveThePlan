@@ -486,9 +486,9 @@ export const BackupManagerModal: React.FC = () => {
                                   fontSize: "10.5px",
                                   backgroundColor:
                                     target.lastStatus === "verified"
-                                      ? "rgba(45, 199, 112, 0.16)"
+                                      ? "rgba(78, 163, 115, 0.16)"
                                       : target.lastStatus === "failed"
-                                        ? "rgba(242, 63, 67, 0.16)"
+                                        ? "rgba(212, 102, 107, 0.16)"
                                         : "var(--bg-input)",
                                   color:
                                     target.lastStatus === "verified"

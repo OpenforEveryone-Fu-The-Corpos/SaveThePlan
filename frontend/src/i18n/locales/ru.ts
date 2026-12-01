@@ -174,10 +174,10 @@ export const ru: TranslationDict = {
   "deleteConfirm.decoyNodeConfirm": "Удалить файлы",
 
   "theme.title": "Оформление и цвета",
-  "theme.filterAll": "Все 20",
-  "theme.filterDark": "Тёмные и OLED",
-  "theme.filterLight": "Светлые и тёплые",
-  "theme.filterVivid": "Яркие и контраст",
+  "theme.filterAll": "Все 34",
+  "theme.filterOled": "OLED",
+  "theme.filterDark": "Тёмные",
+  "theme.filterWarmDark": "Тёплые тёмные",
   "theme.densityCompact": "Компактно",
   "theme.densityNormal": "Обычно",
   "theme.densitySpacious": "Просторно",
@@ -319,7 +319,7 @@ export const ru: TranslationDict = {
 
   "meta.contexts": "Контексты",
   "meta.entryTypes": "Типы записей",
-  "meta.serverOnly": "ТОЛЬКО ЭТОТ СЕРВЕР",
+  "meta.serverOnly": "ТОЛЬКО ЭТОТ КАНАЛ",
   "meta.selectContextHint": "Выберите контекст или создайте новый (только для этого сервера)",
   "meta.selectTypeHint": "Выберите тип или создайте новый (только для этого сервера)",
   "meta.contextName": "Название контекста",

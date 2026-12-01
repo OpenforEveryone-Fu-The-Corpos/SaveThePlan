@@ -174,10 +174,10 @@ export const ja: TranslationDict = {
   "deleteConfirm.decoyNodeConfirm": "ファイルを削除",
 
   "theme.title": "外観とカラー",
-  "theme.filterAll": "全20種",
-  "theme.filterDark": "ダーク & OLED",
-  "theme.filterLight": "ライト & ウォーム",
-  "theme.filterVivid": "ビビッド & 高コントラスト",
+  "theme.filterAll": "全34種",
+  "theme.filterOled": "OLED",
+  "theme.filterDark": "ダーク",
+  "theme.filterWarmDark": "ウォームダーク",
   "theme.densityCompact": "コンパクト",
   "theme.densityNormal": "標準",
   "theme.densitySpacious": "ゆったり",
@@ -319,7 +319,7 @@ export const ja: TranslationDict = {
 
   "meta.contexts": "コンテキスト",
   "meta.entryTypes": "種別",
-  "meta.serverOnly": "このサーバー専用",
+  "meta.serverOnly": "このチャンネル専用",
   "meta.selectContextHint": "編集するコンテキストを選択または新規作成（このサーバーのみ）",
   "meta.selectTypeHint": "編集する種別を選択または新規作成（このサーバーのみ）",
   "meta.contextName": "コンテキスト名",
