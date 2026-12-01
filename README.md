@@ -65,7 +65,7 @@ Download and run the Windows setup installer directly from this repository:
 * **Platform**: Windows 10 / 11 (64-bit) with Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and most Windows 10 systems).
 * **No Admin Privileges Required**: Installs per-user into `%LOCALAPPDATA%\Programs\SaveThePlan` with Start Menu and optional Desktop shortcuts plus a clean Windows Uninstaller. Local vaults in `%LOCALAPPDATA%\SaveThePlan` are never deleted on upgrade or uninstall.
 * **Windows SmartScreen Note**: Because this is a free, unsigned community release, Windows Defender SmartScreen may show a prompt on first launch — click **More info** -> **Run anyway**, verify the SHA-256 hash below, or [build directly from source](#build).
-* **SHA-256 (`SaveThePlan-Setup.exe`)**: `1D397D1C1D9AFE165B2538A2708220FC7E5CD63B79CCC09E602E5B68F37CDC99`
+* **SHA-256 (`SaveThePlan-Setup.exe`)**: `B20E575CFA026DCB33587A715C3800D56D9691E716B51622DA29F7DB6BF93062`
 
 <p align="center">
   <img src="assets/dllusion-divider.svg" alt="Section divider" width="100%" />
