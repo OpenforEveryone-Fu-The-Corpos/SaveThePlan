@@ -67,7 +67,21 @@ type CommandHandlerBox = Box<dyn Fn(InstanceCommand) + Send + Sync + 'static>;
 
 struct ListenerSharedState {
     stopping: bool,
+    listener_exited: bool,
     handler: Option<CommandHandlerBox>,
+}
+
+struct ListenerExitGuard {
+    shared: Arc<(Mutex<ListenerSharedState>, Condvar)>,
+}
+
+impl Drop for ListenerExitGuard {
+    fn drop(&mut self) {
+        let (lock, cvar) = &*self.shared;
+        let mut guard = lock.lock();
+        guard.listener_exited = true;
+        cvar.notify_all();
+    }
 }
 
 pub struct PrimaryInstanceGuard {
@@ -121,11 +135,26 @@ impl PrimaryInstanceGuard {
     }
 }
 
+pub fn remove_instance_lock_for_current_process(app_config_dir: &Path) {
+    let lock_file_path = app_config_dir.join(INSTANCE_LOCK_FILE_NAME);
+    remove_lock_if_owned_by(&lock_file_path, std::process::id());
+}
+
 impl Drop for PrimaryInstanceGuard {
     fn drop(&mut self) {
         self.release_lock_file();
+        let exited_in_time = {
+            let (lock, cvar) = &*self.shared;
+            let mut guard = lock.lock();
+            if !guard.listener_exited {
+                let _ = cvar.wait_for(&mut guard, Duration::from_millis(150));
+            }
+            guard.listener_exited
+        };
         if let Some(handle) = self.listener_thread.take() {
-            let _ = handle.join();
+            if exited_in_time {
+                let _ = handle.join();
+            }
         }
     }
 }
@@ -317,6 +346,7 @@ pub fn acquire_instance_for_caller(
     let shared = Arc::new((
         Mutex::new(ListenerSharedState {
             stopping: false,
+            listener_exited: false,
             handler: None,
         }),
         Condvar::new(),
@@ -345,6 +375,9 @@ fn run_instance_listener(
     expected_token: String,
     shared: Arc<(Mutex<ListenerSharedState>, Condvar)>,
 ) {
+    let _exit_guard = ListenerExitGuard {
+        shared: Arc::clone(&shared),
+    };
     for incoming in listener.incoming() {
         let is_stopping = shared.0.lock().stopping;
         if is_stopping {

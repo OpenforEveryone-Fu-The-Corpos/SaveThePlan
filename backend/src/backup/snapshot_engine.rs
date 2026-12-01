@@ -32,6 +32,7 @@ use std::env;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Once;
 use std::thread;
 use std::time::{Duration, SystemTime};
@@ -85,6 +86,10 @@ pub fn run_snapshot_for_target(
     target_id: &str,
     fail_if_already_running: bool,
 ) -> Result<Option<BackupSnapshot>, AppError> {
+    if state.is_shutting_down() {
+        return Ok(None);
+    }
+
     let Some(_lease) = state.try_acquire_backup_lease(target_id) else {
         if fail_if_already_running {
             return Err(AppError::Validation(
@@ -128,7 +133,7 @@ pub fn run_snapshot_for_target(
     let snapshots_base_dir = target_root.join("snapshots");
     let current_snapshot_dir = snapshots_base_dir.join(&snapshot_folder_name);
 
-    let copy_outcome = execute_incremental_copy_and_verify(
+    let copy_outcome = execute_incremental_copy_and_verify_cancellable(
         &active_vault_dir,
         &staged_db_path,
         &snapshots_base_dir,
@@ -139,6 +144,7 @@ pub fn run_snapshot_for_target(
         created_at,
         &prior_hashes,
         prev_snapshot_folder.as_deref(),
+        Some(state.cancel_flag()),
     );
 
     /* The staged copy is not needed any more: delete it before going back to the database */
@@ -187,9 +193,19 @@ pub fn run_snapshot_for_target(
             if current_snapshot_dir.exists() {
                 let _ = fs::remove_dir_all(&current_snapshot_dir);
             }
+            if state.is_shutting_down() {
+                mark_run_idle_on_shutdown(state, target_id);
+                return Ok(None);
+            }
             mark_run_failed(state, target_id, &err);
             Err(err)
         }
+    }
+}
+
+fn mark_run_idle_on_shutdown(state: &AppState, target_id: &str) {
+    if let Some(session) = state.0.session.try_lock_for(Duration::from_millis(120)) {
+        let _ = mark_backup_target_status(&session.db, target_id, BackupTargetStatus::Idle, "");
     }
 }
 
@@ -219,6 +235,9 @@ pub fn run_all_enabled_backups(state: &AppState) -> Result<Vec<BackupSnapshot>, 
     let mut completed = Vec::new();
     let mut failures = Vec::new();
     for (tid, label) in &targets {
+        if state.is_shutting_down() {
+            break;
+        }
         match run_snapshot_for_target(state, tid, false) {
             Ok(Some(snap)) => completed.push(snap),
             Ok(None) => {}
@@ -355,6 +374,7 @@ fn stage_consistent_sqlite_copy(
     dest_conn.close().map_err(|(_, err)| AppError::from(err))
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn execute_incremental_copy_and_verify(
     active_vault_dir: &Path,
@@ -368,6 +388,45 @@ fn execute_incremental_copy_and_verify(
     prior_hashes: &HashMap<String, BackupFileHashRecord>,
     prev_snapshot_folder: Option<&str>,
 ) -> Result<(BackupSnapshot, Vec<BackupFileHashRecord>), AppError> {
+    execute_incremental_copy_and_verify_cancellable(
+        active_vault_dir,
+        staged_db_path,
+        snapshots_base_dir,
+        current_snapshot_dir,
+        snapshot_id,
+        target_id,
+        snapshot_folder_name,
+        created_at_ms,
+        prior_hashes,
+        prev_snapshot_folder,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn execute_incremental_copy_and_verify_cancellable(
+    active_vault_dir: &Path,
+    staged_db_path: &Path,
+    snapshots_base_dir: &Path,
+    current_snapshot_dir: &Path,
+    snapshot_id: &str,
+    target_id: &str,
+    snapshot_folder_name: &str,
+    created_at_ms: i64,
+    prior_hashes: &HashMap<String, BackupFileHashRecord>,
+    prev_snapshot_folder: Option<&str>,
+    cancel_flag: Option<&AtomicBool>,
+) -> Result<(BackupSnapshot, Vec<BackupFileHashRecord>), AppError> {
+    let ensure_not_cancelled = || -> Result<(), AppError> {
+        if cancel_flag.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            return Err(AppError::Storage(
+                "Backup interrupted by application shutdown".to_string(),
+            ));
+        }
+        Ok(())
+    };
+
+    ensure_not_cancelled()?;
     fs::create_dir_all(current_snapshot_dir)?;
 
     let mut source_items: Vec<(String, PathBuf)> = Vec::new();
@@ -412,6 +471,7 @@ fn execute_incremental_copy_and_verify(
         .map(|name| snapshots_base_dir.join(name));
 
     for (rel_slash_path, src_full_path) in &source_items {
+        ensure_not_cancelled()?;
         let (src_hash, src_size) = hash_file_blake3(src_full_path)?;
         let rel_os_path = PathBuf::from(rel_slash_path.replace('/', r"\"));
         let dest_full_path = current_snapshot_dir.join(&rel_os_path);
@@ -445,7 +505,7 @@ fn execute_incremental_copy_and_verify(
             None => {
                 /* MoveFileExW with MOVEFILE_REPLACE_EXISTING swaps only this directory entry, so
                 a mismatching hard link is replaced without touching the previous snapshot */
-                copy_file_flushed_atomic(src_full_path, &dest_full_path)?;
+                copy_file_flushed_atomic_cancellable(src_full_path, &dest_full_path, cancel_flag)?;
                 files_copied_count += 1;
                 let fresh_size = verified_size_if_matching(&dest_full_path, &src_hash, src_size)?;
                 fresh_size.ok_or_else(|| {
@@ -525,6 +585,14 @@ fn execute_incremental_copy_and_verify(
 }
 
 pub(crate) fn copy_file_flushed_atomic(src: &Path, dst: &Path) -> Result<(), AppError> {
+    copy_file_flushed_atomic_cancellable(src, dst, None)
+}
+
+fn copy_file_flushed_atomic_cancellable(
+    src: &Path,
+    dst: &Path,
+    cancel_flag: Option<&AtomicBool>,
+) -> Result<(), AppError> {
     let parent = dst.parent().ok_or_else(|| {
         AppError::Storage("Destination file path must have a valid parent folder".to_string())
     })?;
@@ -534,7 +602,7 @@ pub(crate) fn copy_file_flushed_atomic(src: &Path, dst: &Path) -> Result<(), App
     /* Verbatim paths, so the final move also works beyond MAX_PATH */
     let src_wide = crate::storage::atomic_io::verbatim_wide_path(&temp_path)?;
     let dst_wide = crate::storage::atomic_io::verbatim_wide_path(dst)?;
-    if let Err(err) = write_flushed_copy(src, &temp_path) {
+    if let Err(err) = write_flushed_copy(src, &temp_path, cancel_flag) {
         /* Never leave a partial temp file behind in a snapshot or vault folder */
         let _ = fs::remove_file(&temp_path);
         return Err(err);
@@ -558,11 +626,20 @@ pub(crate) fn copy_file_flushed_atomic(src: &Path, dst: &Path) -> Result<(), App
     Ok(())
 }
 
-fn write_flushed_copy(src: &Path, temp_path: &Path) -> Result<(), AppError> {
+fn write_flushed_copy(
+    src: &Path,
+    temp_path: &Path,
+    cancel_flag: Option<&AtomicBool>,
+) -> Result<(), AppError> {
     let mut reader = File::open(src)?;
     let mut writer = File::create(temp_path)?;
     let mut buf = vec![0u8; COPY_CHUNK_BYTES];
     loop {
+        if cancel_flag.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            return Err(AppError::Storage(
+                "Backup copy interrupted by application shutdown".to_string(),
+            ));
+        }
         let n = reader.read(&mut buf)?;
         if n == 0 {
             break;
@@ -1125,6 +1202,55 @@ mod tests {
 
         state.shutdown_scheduler();
         drop(state);
+        let _ = fs::remove_dir_all(&sandbox);
+    }
+
+    #[test]
+    fn aborts_snapshot_cleanly_when_shutdown_is_signaled_and_resets_stale_running_status() {
+        let sandbox = new_sandbox("shutdown_cancel");
+        let app_config = sandbox.join("AppConfig");
+        let backup_dir = sandbox.join("TargetDrive");
+        let state = AppState::initialize_with_config_dir(app_config.clone(), false).unwrap();
+
+        let target_id = {
+            let session = state.lock_session();
+            let guard = state.build_guard_for_backup_target(&session, None).unwrap();
+            let created = crate::db::backups_repo::create_backup_target(
+                &session.db,
+                &guard,
+                &crate::domain::models::NewBackupTargetInput {
+                    label: "Shutdown Test".to_string(),
+                    target_path: backup_dir.to_string_lossy().to_string(),
+                    interval_minutes: Some(15),
+                    max_snapshots: Some(5),
+                },
+            )
+            .unwrap();
+            mark_backup_target_status(&session.db, &created.id, BackupTargetStatus::Running, "")
+                .unwrap();
+            created.id
+        };
+
+        /* Cooperative shutdown prevents new snapshot runs from starting */
+        state.mark_shutting_down();
+        assert!(run_snapshot_for_target(&state, &target_id, false)
+            .unwrap()
+            .is_none());
+
+        /* shutdown_cleanly is idempotent and flushes WAL cleanly */
+        state.shutdown_cleanly();
+        state.shutdown_cleanly();
+        drop(state);
+
+        /* Reopening AppState resets any stale Running backup target back to Idle */
+        let reopened = AppState::initialize_with_config_dir(app_config, false).unwrap();
+        {
+            let session = reopened.lock_session();
+            let target = get_backup_target_by_id(&session.db, &target_id).unwrap();
+            assert_eq!(target.last_status, BackupTargetStatus::Idle);
+        }
+        reopened.shutdown_cleanly();
+        drop(reopened);
         let _ = fs::remove_dir_all(&sandbox);
     }
 }

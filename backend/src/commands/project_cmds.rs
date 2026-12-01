@@ -15,8 +15,8 @@ use crate::commands::window_cmds::{
 };
 use crate::db::projects_repo;
 use crate::domain::models::{
-    NewProjectInput, Project, ProjectOverviewStats, UpdateProjectInput, VaultStatusInfo,
-    WorkspaceSyncScope,
+    NewProjectInput, Project, ProjectOverviewStats, UpdateProjectInput, UpdateProjectThemeInput,
+    VaultStatusInfo, WorkspaceSyncScope,
 };
 use crate::error::AppError;
 use crate::state::AppState;
@@ -100,6 +100,28 @@ pub fn update_project_cmd(
         Some(updated.id.clone()),
         None,
     );
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn update_project_theme_cmd(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: UpdateProjectThemeInput,
+) -> Result<Project, AppError> {
+    state.ensure_unlocked()?;
+    let updated = {
+        let mut session = state.lock_session();
+        let vault_root = session.bootstrap.active_vault_dir.clone();
+        projects_repo::update_project_theme(&mut session.db, &vault_root, &input)?
+    };
+    emit_workspace_sync(
+        &app,
+        WorkspaceSyncScope::Projects,
+        Some(updated.id.clone()),
+        None,
+    );
+    emit_workspace_sync(&app, WorkspaceSyncScope::Theme, Some(updated.id.clone()), None);
     Ok(updated)
 }
 
@@ -219,13 +241,17 @@ pub fn open_vault_folder_cmd(state: State<'_, AppState>) -> Result<(), AppError>
 
 #[tauri::command]
 pub async fn pick_local_folder_cmd(
+    window: tauri::WebviewWindow,
     state: State<'_, AppState>,
     title: Option<String>,
 ) -> Result<Option<String>, AppError> {
     state.ensure_unlocked()?;
     let dialog_title = title.unwrap_or_else(|| "Select Local Folder".to_string());
     tauri::async_runtime::spawn_blocking(move || {
-        let chosen = rfd::FileDialog::new().set_title(&dialog_title).pick_folder();
+        let chosen = rfd::FileDialog::new()
+            .set_parent(&window)
+            .set_title(&dialog_title)
+            .pick_folder();
         Ok(chosen.map(|p| p.to_string_lossy().to_string()))
     })
     .await
@@ -234,6 +260,7 @@ pub async fn pick_local_folder_cmd(
 
 #[tauri::command]
 pub async fn pick_local_files_cmd(
+    window: tauri::WebviewWindow,
     app: AppHandle,
     state: State<'_, AppState>,
     title: Option<String>,
@@ -241,7 +268,10 @@ pub async fn pick_local_files_cmd(
     state.ensure_unlocked()?;
     let dialog_title = title.unwrap_or_else(|| "Attach Local Files".to_string());
     let paths: Vec<String> = tauri::async_runtime::spawn_blocking(move || {
-        let chosen = rfd::FileDialog::new().set_title(&dialog_title).pick_files();
+        let chosen = rfd::FileDialog::new()
+            .set_parent(&window)
+            .set_title(&dialog_title)
+            .pick_files();
         let out = chosen
             .unwrap_or_default()
             .into_iter()
@@ -261,6 +291,7 @@ pub async fn pick_local_files_cmd(
 
 #[tauri::command]
 pub async fn pick_local_image_cmd(
+    window: tauri::WebviewWindow,
     app: AppHandle,
     state: State<'_, AppState>,
     title: Option<String>,
@@ -269,6 +300,7 @@ pub async fn pick_local_image_cmd(
     let dialog_title = title.unwrap_or_else(|| "Select Project Icon Image".to_string());
     let picked: Option<String> = tauri::async_runtime::spawn_blocking(move || {
         let chosen = rfd::FileDialog::new()
+            .set_parent(&window)
             .set_title(&dialog_title)
             .add_filter(
                 "Images",

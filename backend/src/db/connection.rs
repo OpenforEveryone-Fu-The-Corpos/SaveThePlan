@@ -18,7 +18,7 @@ use std::path::Path;
 use uuid::Uuid;
 
 const SCHEMA_SQL: &str = include_str!("../../sql/schema.sql");
-const TARGET_SCHEMA_USER_VERSION: i64 = 2;
+const TARGET_SCHEMA_USER_VERSION: i64 = 3;
 
 pub fn open_database(db_path: &Path) -> Result<Connection, AppError> {
     if let Some(parent) = db_path.parent() {
@@ -168,9 +168,9 @@ fn migrate_existing_database_to_v2(conn: &mut Connection) -> Result<(), AppError
         }
     }
 
-    /* 4. Migrate untouched default theme_settings corner_style from soft to sharp and add gradient_mode */
+    /* 4. Migrate untouched default theme_settings corner_style from soft to sharp and add V2/V3 columns */
     if table_exists(conn, "theme_settings")? {
-        if user_version < TARGET_SCHEMA_USER_VERSION {
+        if user_version < 2 {
             conn.execute(
                 "UPDATE theme_settings
                  SET corner_style = 'sharp'
@@ -182,6 +182,62 @@ fn migrate_existing_database_to_v2(conn: &mut Connection) -> Result<(), AppError
             conn.execute_batch(
                 "ALTER TABLE theme_settings
                  ADD COLUMN gradient_mode TEXT NOT NULL DEFAULT 'subtle' CHECK (gradient_mode IN ('flat', 'subtle', 'rich'));",
+            )?;
+        }
+        if !column_exists(conn, "theme_settings", "category_color_theme_enabled")? {
+            conn.execute_batch(
+                "ALTER TABLE theme_settings
+                 ADD COLUMN category_color_theme_enabled INTEGER NOT NULL DEFAULT 1 CHECK (category_color_theme_enabled IN (0, 1));",
+            )?;
+        }
+    }
+
+    /* 4b. V3 per-project theme columns and per-category color & highlight columns */
+    if table_exists(conn, "projects")? {
+        if !column_exists(conn, "projects", "theme_preset_id")? {
+            conn.execute_batch(
+                "ALTER TABLE projects
+                 ADD COLUMN theme_preset_id TEXT REFERENCES theme_presets(id) ON DELETE SET NULL;",
+            )?;
+        }
+        if !column_exists(conn, "projects", "theme_accent_hex")? {
+            conn.execute_batch(
+                "ALTER TABLE projects
+                 ADD COLUMN theme_accent_hex TEXT CHECK (theme_accent_hex IS NULL OR (length(theme_accent_hex) = 7 AND substr(theme_accent_hex, 1, 1) = '#'));",
+            )?;
+        }
+        if !column_exists(conn, "projects", "theme_corner_style")? {
+            conn.execute_batch(
+                "ALTER TABLE projects
+                 ADD COLUMN theme_corner_style TEXT CHECK (theme_corner_style IS NULL OR theme_corner_style IN ('sharp', 'soft', 'round'));",
+            )?;
+        }
+        if !column_exists(conn, "projects", "theme_gradient_mode")? {
+            conn.execute_batch(
+                "ALTER TABLE projects
+                 ADD COLUMN theme_gradient_mode TEXT CHECK (theme_gradient_mode IS NULL OR theme_gradient_mode IN ('flat', 'subtle', 'rich'));",
+            )?;
+        }
+    }
+
+    if table_exists(conn, "category_groups")? && !column_exists(conn, "category_groups", "color_hex")? {
+        conn.execute_batch(
+            "ALTER TABLE category_groups
+             ADD COLUMN color_hex TEXT CHECK (color_hex IS NULL OR (length(color_hex) = 7 AND substr(color_hex, 1, 1) = '#'));",
+        )?;
+    }
+
+    if table_exists(conn, "categories")? {
+        if !column_exists(conn, "categories", "color_hex")? {
+            conn.execute_batch(
+                "ALTER TABLE categories
+                 ADD COLUMN color_hex TEXT CHECK (color_hex IS NULL OR (length(color_hex) = 7 AND substr(color_hex, 1, 1) = '#'));",
+            )?;
+        }
+        if !column_exists(conn, "categories", "is_highlighted")? {
+            conn.execute_batch(
+                "ALTER TABLE categories
+                 ADD COLUMN is_highlighted INTEGER NOT NULL DEFAULT 0 CHECK (is_highlighted IN (0, 1));",
             )?;
         }
     }
@@ -413,7 +469,16 @@ mod tests {
         let user_ver: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_ver, 2);
+        assert_eq!(user_ver, 3);
+
+        let cat_theme_default: i64 = conn
+            .query_row(
+                "SELECT category_color_theme_enabled FROM theme_settings WHERE id = 1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(cat_theme_default, 1);
 
         let preset_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM theme_presets", [], |r| r.get(0))

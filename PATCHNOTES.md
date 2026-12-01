@@ -1,0 +1,20 @@
+# SaveThePlan Patch Notes
+
+## Update 1.1.0
+
+Hey everyone, this update focuses on everyday polish, better personalization across projects, safer deletions, and two annoying Windows bugs that needed to go.
+
+### What is new
+
+* **Highlight your important channels**: Right click any channel in the sidebar (or use the channel menu) to highlight it so it stays easy to spot. We also removed the redundant "Open Channel" option from the popup menu.
+* **Delete warnings everywhere**: Deleting a server, category group, channel, stream entry, Kanban column, task, backup target, or decoy setup now always asks first. If you are cleaning up a lot of items at once, there is a checkbox to silence warnings for the rest of your current session, and you can turn them back on anytime in Settings.
+* **Rebuilt "Create Server Project" dialog**: The old modal looked rough and the preview did not match what you actually got. Now you see a live 1:1 preview of the rail badge, sidebar header, and theme as you type, with matching initials, optional custom badge text, 14 clearer colors plus a custom color picker, and a starter `#general` channel toggle.
+* **Custom designs per server**: Every server can now keep its own saved theme preset, custom accent, corner style, and surface gradients. Switch between servers and the whole look switches with it. You can edit either the active server or the global fallback right inside Appearance Studio.
+* **Category and channel color themes**: Give any category group or channel its own color. With Category Color Themes turned on (enabled by default in Settings), opening a colored channel softly tints the workspace surfaces, borders, and accents to match that color.
+
+### Fixes
+
+* **Plan Window now opens properly**: Clicking "Plan Window" previously stalled on Windows because creating a second WebView2 window ran inside a synchronous IPC callback. It now opens smoothly in its own window and inherits the active server theme and delete confirmation dialogs.
+* **No more leftover process in Task Manager**: Closing the main window could occasionally leave `savetheplan.exe` running in the background after the window disappeared. Shutdown now stops scheduled backups cleanly, flushes SQLite WAL quickly, binds native file dialogs to their parent window, and exits the process reliably every time.
+
+Existing local vaults upgrade automatically on first launch with zero data loss.

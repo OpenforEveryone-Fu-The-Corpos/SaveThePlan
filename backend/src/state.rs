@@ -13,7 +13,7 @@
 
 use crate::backup::scheduler::BackupSchedulerHandle;
 use crate::backup::snapshot_engine::copy_file_flushed_atomic;
-use crate::db::backups_repo::list_backup_targets;
+use crate::db::backups_repo::{list_backup_targets, reset_stale_running_backup_targets};
 use crate::db::categories_repo::{list_categories_for_project, list_category_groups_for_project};
 use crate::db::connection::open_database;
 use crate::db::kanban_repo::{list_kanban_columns, list_kanban_tasks};
@@ -49,6 +49,8 @@ pub struct AppStateInner {
     pub app_config_dir: PathBuf,
     pub session: Mutex<VaultSession>,
     pub is_unlocked: AtomicBool,
+    pub is_shutting_down: AtomicBool,
+    pub shutdown_completed: AtomicBool,
     pub running_backup_targets: Mutex<HashSet<String>>,
     pub scheduler: Mutex<Option<BackupSchedulerHandle>>,
     pub webview_data_dir: Mutex<Option<PathBuf>>,
@@ -94,6 +96,7 @@ impl AppState {
         /* Best effort, before anything else touches the vault (the single instance guard is held):
         finish interrupted vault deletions, the database tells which of them committed */
         crate::storage::vault_trash::recover_vault_trash(&bootstrap.active_vault_dir, &db);
+        let _ = reset_stale_running_backup_targets(&db);
         let security_rec = get_stored_security_record(&db)?;
         let initially_unlocked = !security_rec.password_lock_enabled;
 
@@ -101,6 +104,8 @@ impl AppState {
             app_config_dir,
             session: Mutex::new(VaultSession { bootstrap, db }),
             is_unlocked: AtomicBool::new(initially_unlocked),
+            is_shutting_down: AtomicBool::new(false),
+            shutdown_completed: AtomicBool::new(false),
             running_backup_targets: Mutex::new(HashSet::new()),
             scheduler: Mutex::new(None),
             webview_data_dir: Mutex::new(None),
@@ -260,12 +265,35 @@ impl AppState {
         self.0.webview_data_dir.lock().clone()
     }
 
+    pub fn mark_shutting_down(&self) {
+        self.0.is_shutting_down.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_shutting_down(&self) -> bool {
+        self.0.is_shutting_down.load(Ordering::SeqCst)
+    }
+
+    pub fn cancel_flag(&self) -> &AtomicBool {
+        &self.0.is_shutting_down
+    }
+
     pub fn shutdown_cleanly(&self) {
+        self.mark_shutting_down();
+        if self.0.shutdown_completed.swap(true, Ordering::SeqCst) {
+            return;
+        }
         self.shutdown_scheduler();
-        if let Some(session) = self.0.session.try_lock() {
-            let _ = session
+        if let Some(session) = self.0.session.try_lock_for(Duration::from_millis(250)) {
+            let _ = session.db.busy_timeout(Duration::from_millis(200));
+            if session
                 .db
-                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+                .is_err()
+            {
+                let _ = session
+                    .db
+                    .query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()));
+            }
         }
     }
 
@@ -1528,16 +1556,13 @@ mod legacy_vault_spelling_tests {
         let project_input = NewProjectInput {
             name: "Legacy".to_string(),
             icon_image_source_path: Some(icon.to_string_lossy().into_owned()),
-            icon_bg_hex: None,
-            overview_markdown: None,
+            ..Default::default()
         };
         let project = create_project(&mut session.db, &vault, &project_input).unwrap();
         let category_input = NewCategoryInput {
             project_id: project.id.clone(),
             name: "Notes".to_string(),
-            group_id: None,
-            channel_symbol: None,
-            description: None,
+            ..Default::default()
         };
         let category = create_category(&mut session.db, &category_input).unwrap();
         let attachments = vec![attachment.to_string_lossy().into_owned()];
@@ -1652,9 +1677,7 @@ mod legacy_vault_spelling_tests {
                 let vault = session.bootstrap.active_vault_dir.clone();
                 let fresh_input = NewProjectInput {
                     name: "Fresh".to_string(),
-                    icon_image_source_path: None,
-                    icon_bg_hex: None,
-                    overview_markdown: None,
+                    ..Default::default()
                 };
                 let fresh = create_project(&mut session.db, &vault, &fresh_input).unwrap();
                 update_project_overview(&mut session.db, &project_id, "# Edited\n").unwrap();
@@ -2138,9 +2161,7 @@ mod relocation_path_tests {
             let vault = session.bootstrap.active_vault_dir.clone();
             let input = NewProjectInput {
                 name: "Canon".to_string(),
-                icon_image_source_path: None,
-                icon_bg_hex: None,
-                overview_markdown: None,
+                ..Default::default()
             };
             create_project(&mut session.db, &vault, &input).unwrap().id
         };

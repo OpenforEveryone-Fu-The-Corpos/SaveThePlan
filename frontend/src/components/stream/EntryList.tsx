@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useEffect, useMemo, useRef } from "react";
+import { useDeleteConfirmStore } from "../../stores/useDeleteConfirmStore";
 import { useKanbanStore } from "../../stores/useKanbanStore";
 import { useProjectStore } from "../../stores/useProjectStore";
 import { useStreamStore } from "../../stores/useStreamStore";
@@ -44,6 +45,7 @@ export const EntryList: React.FC<EntryListProps> = ({
   const selectCategoryByName = useProjectStore((s) => s.selectCategoryByName);
   const kanbanColumns = useKanbanStore((s) => s.columns);
   const openPromoteEntryModal = useKanbanStore((s) => s.openPromoteEntryModal);
+  const requestDeleteConfirm = useDeleteConfirmStore((s) => s.requestDeleteConfirm);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -155,7 +157,20 @@ export const EntryList: React.FC<EntryListProps> = ({
             void togglePinEntry(entry);
           }}
           onDelete={() => {
-            void deleteEntry(projectId, categoryId, entry.id);
+            const preview =
+              entry.bodyMarkdown.trim().replace(/\s+/g, " ").slice(0, 56) ||
+              entry.attachments[0]?.originalFileName ||
+              `Entry in #${categoryName}`;
+            requestDeleteConfirm({
+              title: "Delete Stream Entry?",
+              targetName:
+                preview.length >= 56 ? `${preview}...` : preview,
+              description:
+                "Permanently deletes this stream entry from your Local Vault along with any attachments no longer referenced by other entries.",
+              confirmLabel: "Delete Entry",
+              severity: "standard",
+              onConfirm: () => deleteEntry(projectId, categoryId, entry.id),
+            });
           }}
           onNavigateCategoryName={(name) => {
             selectCategoryByName(name);

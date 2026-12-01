@@ -12,8 +12,9 @@
 
 use crate::db::projects_repo::get_project_by_id;
 use crate::domain::models::{
-    validate_non_empty_trimmed, Category, CategoryGroup, CategoryPlacementInput, NewCategoryGroupInput,
-    NewCategoryInput, UpdateCategoryGroupInput, UpdateCategoryInput,
+    validate_hex_color, validate_non_empty_trimmed, Category, CategoryGroup,
+    CategoryPlacementInput, NewCategoryGroupInput, NewCategoryInput, UpdateCategoryGroupInput,
+    UpdateCategoryInput,
 };
 use crate::error::AppError;
 use crate::storage::attachment_store::delete_attachment_blob_if_exists;
@@ -33,6 +34,17 @@ use uuid::Uuid;
 /* Collapsible Category Groups (Discord style folders)                        */
 /* ========================================================================== */
 
+fn normalize_optional_color_hex(raw: Option<&str>) -> Result<Option<String>, AppError> {
+    let Some(val) = raw else {
+        return Ok(None);
+    };
+    let trimmed = val.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(validate_hex_color(trimmed)?))
+}
+
 pub fn create_category_group(
     conn: &mut Connection,
     input: &NewCategoryGroupInput,
@@ -40,6 +52,7 @@ pub fn create_category_group(
     let project = get_project_by_id(conn, &input.project_id)?;
     let name = validate_non_empty_trimmed(&input.name, "Category group name")?;
     let name_normalized = collapse_and_lowercase(&name);
+    let clean_color = normalize_optional_color_hex(input.color_hex.as_deref())?;
 
     let duplicate_count: i64 = conn.query_row(
         "SELECT COUNT(*) FROM category_groups WHERE project_id = ?1 AND name_normalized = ?2",
@@ -72,9 +85,18 @@ pub fn create_category_group(
 
     tx.execute(
         "INSERT INTO category_groups (
-            id, project_id, name, name_normalized, sort_order, is_collapsed, created_at, updated_at
-        ) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7)",
-        params![id, project.id, name, name_normalized, sort_order, now_ms, now_ms],
+            id, project_id, name, name_normalized, color_hex, sort_order, is_collapsed, created_at, updated_at
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8)",
+        params![
+            id,
+            project.id,
+            name,
+            name_normalized,
+            clean_color,
+            sort_order,
+            now_ms,
+            now_ms
+        ],
     )?;
     tx.commit()?;
 
@@ -92,7 +114,7 @@ pub fn get_category_group_by_id(
     group_id: &str,
 ) -> Result<CategoryGroup, AppError> {
     conn.query_row(
-        "SELECT id, project_id, name, name_normalized, sort_order, is_collapsed, created_at, updated_at
+        "SELECT id, project_id, name, name_normalized, color_hex, sort_order, is_collapsed, created_at, updated_at
          FROM category_groups
          WHERE id = ?1",
         params![group_id],
@@ -107,7 +129,7 @@ pub fn list_category_groups_for_project(
     project_id: &str,
 ) -> Result<Vec<CategoryGroup>, AppError> {
     let mut stmt = conn.prepare(
-        "SELECT id, project_id, name, name_normalized, sort_order, is_collapsed, created_at, updated_at
+        "SELECT id, project_id, name, name_normalized, color_hex, sort_order, is_collapsed, created_at, updated_at
          FROM category_groups
          WHERE project_id = ?1
          ORDER BY sort_order ASC, created_at ASC",
@@ -128,6 +150,13 @@ pub fn update_category_group(
     let project = get_project_by_id(conn, &existing.project_id)?;
     let name = validate_non_empty_trimmed(&input.name, "Category group name")?;
     let name_normalized = collapse_and_lowercase(&name);
+    let next_color = if input.clear_color {
+        None
+    } else if input.color_hex.is_some() {
+        normalize_optional_color_hex(input.color_hex.as_deref())?
+    } else {
+        existing.color_hex.clone()
+    };
 
     let conflict: i64 = conn.query_row(
         "SELECT COUNT(*) FROM category_groups
@@ -149,13 +178,15 @@ pub fn update_category_group(
         "UPDATE category_groups
          SET name = ?1,
              name_normalized = ?2,
-             is_collapsed = ?3,
-             sort_order = ?4,
-             updated_at = ?5
-         WHERE id = ?6",
+             color_hex = ?3,
+             is_collapsed = ?4,
+             sort_order = ?5,
+             updated_at = ?6
+         WHERE id = ?7",
         params![
             name,
             name_normalized,
+            next_color,
             i64::from(input.is_collapsed),
             input.sort_order,
             now_ms,
@@ -170,6 +201,35 @@ pub fn update_category_group(
         &all_groups,
     )?;
     get_category_group_by_id(conn, &input.id)
+}
+
+pub fn set_category_group_color(
+    conn: &mut Connection,
+    group_id: &str,
+    color_hex: Option<&str>,
+) -> Result<CategoryGroup, AppError> {
+    let existing = get_category_group_by_id(conn, group_id)?;
+    let project = get_project_by_id(conn, &existing.project_id)?;
+    let clean_color = normalize_optional_color_hex(color_hex)?;
+    let vault_root = vault_root_of_index(conn)?;
+    let project_dir = Path::new(&project.vault_folder_path);
+    ensure_write_targets_inside(&vault_root, &category_groups_write_targets(project_dir))?;
+    let now_ms = Utc::now().timestamp_millis();
+
+    conn.execute(
+        "UPDATE category_groups
+         SET color_hex = ?1, updated_at = ?2
+         WHERE id = ?3",
+        params![clean_color, now_ms, group_id],
+    )?;
+
+    let all_groups = list_category_groups_for_project(conn, &project.id)?;
+    sync_category_groups_to_vault(
+        &vault_root,
+        Path::new(&project.vault_folder_path),
+        &all_groups,
+    )?;
+    get_category_group_by_id(conn, group_id)
 }
 
 pub fn set_category_group_collapsed(
@@ -306,6 +366,8 @@ pub fn create_category(
         _ => "#".to_string(),
     };
     let description = input.description.clone().unwrap_or_default();
+    let clean_color = normalize_optional_color_hex(input.color_hex.as_deref())?;
+    let is_highlighted = input.is_highlighted.unwrap_or(false);
 
     /* The channel folder is built from the stored project folder. Both, and everything the
     channel sync writes after the commit, are checked before the insert, so a link such as an
@@ -332,8 +394,8 @@ pub fn create_category(
     tx.execute(
         "INSERT INTO categories (
             id, project_id, group_id, name, name_normalized, slug, channel_symbol,
-            description, vault_folder_path, sort_order, is_archived, created_at, updated_at
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, ?11, ?12)",
+            description, color_hex, is_highlighted, vault_folder_path, sort_order, is_archived, created_at, updated_at
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, 0, ?13, ?14)",
         params![
             id,
             input.project_id,
@@ -343,6 +405,8 @@ pub fn create_category(
             slug,
             channel_symbol,
             description,
+            clean_color,
+            i64::from(is_highlighted),
             vault_folder_path,
             sort_order,
             now_ms,
@@ -359,7 +423,7 @@ pub fn create_category(
 pub fn get_category_by_id(conn: &Connection, category_id: &str) -> Result<Category, AppError> {
     conn.query_row(
         "SELECT id, project_id, group_id, name, name_normalized, slug, channel_symbol,
-                description, vault_folder_path, sort_order, is_archived, created_at, updated_at
+                description, color_hex, is_highlighted, vault_folder_path, sort_order, is_archived, created_at, updated_at
          FROM categories
          WHERE id = ?1",
         params![category_id],
@@ -377,7 +441,7 @@ pub fn find_category_by_normalized_name(
     let found = conn
         .query_row(
             "SELECT id, project_id, group_id, name, name_normalized, slug, channel_symbol,
-                    description, vault_folder_path, sort_order, is_archived, created_at, updated_at
+                    description, color_hex, is_highlighted, vault_folder_path, sort_order, is_archived, created_at, updated_at
              FROM categories
              WHERE project_id = ?1 AND name_normalized = ?2",
             params![project_id, name_normalized],
@@ -394,7 +458,7 @@ pub fn list_categories_for_project(
 ) -> Result<Vec<Category>, AppError> {
     let sql = if include_archived {
         "SELECT c.id, c.project_id, c.group_id, c.name, c.name_normalized, c.slug, c.channel_symbol,
-                c.description, c.vault_folder_path, c.sort_order, c.is_archived, c.created_at, c.updated_at
+                c.description, c.color_hex, c.is_highlighted, c.vault_folder_path, c.sort_order, c.is_archived, c.created_at, c.updated_at
          FROM categories c
          LEFT JOIN category_groups cg ON cg.id = c.group_id
          WHERE c.project_id = ?1
@@ -405,7 +469,7 @@ pub fn list_categories_for_project(
                   c.created_at ASC"
     } else {
         "SELECT c.id, c.project_id, c.group_id, c.name, c.name_normalized, c.slug, c.channel_symbol,
-                c.description, c.vault_folder_path, c.sort_order, c.is_archived, c.created_at, c.updated_at
+                c.description, c.color_hex, c.is_highlighted, c.vault_folder_path, c.sort_order, c.is_archived, c.created_at, c.updated_at
          FROM categories c
          LEFT JOIN category_groups cg ON cg.id = c.group_id
          WHERE c.project_id = ?1 AND c.is_archived = 0
@@ -465,6 +529,15 @@ pub fn update_category(
         .description
         .clone()
         .unwrap_or_else(|| existing.description.clone());
+    let next_color = if input.clear_color {
+        None
+    } else if input.color_hex.is_some() {
+        normalize_optional_color_hex(input.color_hex.as_deref())?
+    } else {
+        existing.color_hex.clone()
+    };
+    let next_highlighted = input.is_highlighted.unwrap_or(existing.is_highlighted);
+
     /* category.json is rewritten after the update, so a stored folder outside the vault, or a
     link at that file, refuses the change before the database is touched */
     let vault_root = vault_root_of_index(conn)?;
@@ -479,16 +552,20 @@ pub fn update_category(
              name_normalized = ?3,
              channel_symbol = ?4,
              description = ?5,
-             sort_order = ?6,
-             is_archived = ?7,
-             updated_at = ?8
-         WHERE id = ?9",
+             color_hex = ?6,
+             is_highlighted = ?7,
+             sort_order = ?8,
+             is_archived = ?9,
+             updated_at = ?10
+         WHERE id = ?11",
         params![
             clean_group_id,
             name,
             name_normalized,
             channel_symbol,
             description,
+            next_color,
+            i64::from(next_highlighted),
             input.sort_order,
             i64::from(input.is_archived),
             now_ms,
@@ -497,6 +574,49 @@ pub fn update_category(
     )?;
 
     let updated = get_category_by_id(conn, &input.id)?;
+    sync_category_to_vault(&vault_root, &updated)?;
+    Ok(updated)
+}
+
+pub fn set_category_highlighted(
+    conn: &mut Connection,
+    category_id: &str,
+    is_highlighted: bool,
+) -> Result<Category, AppError> {
+    let existing = get_category_by_id(conn, category_id)?;
+    let vault_root = vault_root_of_index(conn)?;
+    let channel_dir = Path::new(&existing.vault_folder_path);
+    ensure_write_targets_inside(&vault_root, &category_write_targets(channel_dir))?;
+    let now_ms = Utc::now().timestamp_millis();
+
+    conn.execute(
+        "UPDATE categories SET is_highlighted = ?1, updated_at = ?2 WHERE id = ?3",
+        params![i64::from(is_highlighted), now_ms, category_id],
+    )?;
+
+    let updated = get_category_by_id(conn, category_id)?;
+    sync_category_to_vault(&vault_root, &updated)?;
+    Ok(updated)
+}
+
+pub fn set_category_color(
+    conn: &mut Connection,
+    category_id: &str,
+    color_hex: Option<&str>,
+) -> Result<Category, AppError> {
+    let existing = get_category_by_id(conn, category_id)?;
+    let clean_color = normalize_optional_color_hex(color_hex)?;
+    let vault_root = vault_root_of_index(conn)?;
+    let channel_dir = Path::new(&existing.vault_folder_path);
+    ensure_write_targets_inside(&vault_root, &category_write_targets(channel_dir))?;
+    let now_ms = Utc::now().timestamp_millis();
+
+    conn.execute(
+        "UPDATE categories SET color_hex = ?1, updated_at = ?2 WHERE id = ?3",
+        params![clean_color, now_ms, category_id],
+    )?;
+
+    let updated = get_category_by_id(conn, category_id)?;
     sync_category_to_vault(&vault_root, &updated)?;
     Ok(updated)
 }
@@ -685,21 +805,23 @@ fn allocate_unique_category_slug(
 }
 
 fn map_category_group_row(row: &Row<'_>) -> rusqlite::Result<CategoryGroup> {
-    let collapsed_int: i64 = row.get(5)?;
+    let collapsed_int: i64 = row.get(6)?;
     Ok(CategoryGroup {
         id: row.get(0)?,
         project_id: row.get(1)?,
         name: row.get(2)?,
         name_normalized: row.get(3)?,
-        sort_order: row.get(4)?,
+        color_hex: row.get(4)?,
+        sort_order: row.get(5)?,
         is_collapsed: collapsed_int != 0,
-        created_at: row.get(6)?,
-        updated_at: row.get(7)?,
+        created_at: row.get(7)?,
+        updated_at: row.get(8)?,
     })
 }
 
 fn map_category_row(row: &Row<'_>) -> rusqlite::Result<Category> {
-    let archived_int: i64 = row.get(10)?;
+    let highlighted_int: i64 = row.get(9)?;
+    let archived_int: i64 = row.get(12)?;
     Ok(Category {
         id: row.get(0)?,
         project_id: row.get(1)?,
@@ -709,11 +831,13 @@ fn map_category_row(row: &Row<'_>) -> rusqlite::Result<Category> {
         slug: row.get(5)?,
         channel_symbol: row.get(6)?,
         description: row.get(7)?,
-        vault_folder_path: row.get(8)?,
-        sort_order: row.get(9)?,
+        color_hex: row.get(8)?,
+        is_highlighted: highlighted_int != 0,
+        vault_folder_path: row.get(10)?,
+        sort_order: row.get(11)?,
         is_archived: archived_int != 0,
-        created_at: row.get(11)?,
-        updated_at: row.get(12)?,
+        created_at: row.get(13)?,
+        updated_at: row.get(14)?,
     })
 }
 
@@ -740,9 +864,7 @@ mod tests {
             &vault_root,
             &NewProjectInput {
                 name: "Discord Folders Project".to_string(),
-                icon_image_source_path: None,
-                icon_bg_hex: None,
-                overview_markdown: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -752,6 +874,7 @@ mod tests {
             &NewCategoryGroupInput {
                 project_id: proj.id.clone(),
                 name: "Engineering".to_string(),
+                ..Default::default()
             },
         )
         .unwrap();
@@ -761,6 +884,7 @@ mod tests {
             &NewCategoryGroupInput {
                 project_id: proj.id.clone(),
                 name: "Operations".to_string(),
+                ..Default::default()
             },
         )
         .unwrap();
@@ -770,9 +894,7 @@ mod tests {
             &NewCategoryInput {
                 project_id: proj.id.clone(),
                 name: "welcome".to_string(),
-                group_id: None,
-                channel_symbol: None,
-                description: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -786,8 +908,7 @@ mod tests {
                 project_id: proj.id.clone(),
                 name: "rust core".to_string(),
                 group_id: Some(grp_eng.id.clone()),
-                channel_symbol: None,
-                description: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -837,9 +958,7 @@ mod tests {
             &vault_root,
             &NewProjectInput {
                 name: "Channel Cleanup".to_string(),
-                icon_image_source_path: None,
-                icon_bg_hex: None,
-                overview_markdown: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -848,9 +967,7 @@ mod tests {
             &NewCategoryInput {
                 project_id: proj.id.clone(),
                 name: "design notes".to_string(),
-                group_id: None,
-                channel_symbol: None,
-                description: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -937,9 +1054,7 @@ mod tests {
                 &NewCategoryInput {
                     project_id: channel.project_id.clone(),
                     name: format!("tampered {idx}"),
-                    group_id: None,
-                    channel_symbol: None,
-                    description: None,
+                    ..Default::default()
                 },
             )
             .unwrap();
@@ -988,11 +1103,10 @@ mod tests {
         let edit = UpdateCategoryInput {
             id: channel.id.clone(),
             name: "renamed".to_string(),
-            group_id: None,
-            channel_symbol: None,
             description: Some("changed".to_string()),
             sort_order: 7,
             is_archived: true,
+            ..Default::default()
         };
         assert_refused(update_category(&mut conn, &edit).map(|_| ()));
         let placement = CategoryPlacementInput {
@@ -1014,14 +1128,13 @@ mod tests {
         let new_channel = NewCategoryInput {
             project_id: channel.project_id.clone(),
             name: "fresh".to_string(),
-            group_id: None,
-            channel_symbol: None,
-            description: None,
+            ..Default::default()
         };
         assert_refused(create_category(&mut conn, &new_channel).map(|_| ()));
         let new_group = NewCategoryGroupInput {
             project_id: channel.project_id.clone(),
             name: "Ops".to_string(),
+            ..Default::default()
         };
         assert_refused(create_category_group(&mut conn, &new_group).map(|_| ()));
         assert_refused(reorder_category_groups(&mut conn, &channel.project_id, &[]).map(|_| ()));
@@ -1053,9 +1166,7 @@ mod tests {
             &vault_root,
             &NewProjectInput {
                 name: "Linked Channels".to_string(),
-                icon_image_source_path: None,
-                icon_bg_hex: None,
-                overview_markdown: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -1079,9 +1190,7 @@ mod tests {
         let new_channel = NewCategoryInput {
             project_id: proj.id.clone(),
             name: "notes".to_string(),
-            group_id: None,
-            channel_symbol: None,
-            description: None,
+            ..Default::default()
         };
         for _attempt in 0..2 {
             assert_refused(create_category(&mut conn, &new_channel));
@@ -1095,6 +1204,7 @@ mod tests {
         let group = NewCategoryGroupInput {
             project_id: proj.id.clone(),
             name: "Ops".to_string(),
+            ..Default::default()
         };
         create_category_group(&mut conn, &group).unwrap();
         assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
@@ -1114,6 +1224,7 @@ mod tests {
         let new_group = |name: &str| NewCategoryGroupInput {
             project_id: project_id.clone(),
             name: name.to_string(),
+            ..Default::default()
         };
         let placement = |group_id: Option<String>| CategoryPlacementInput {
             id: channel.id.clone(),
@@ -1145,10 +1256,9 @@ mod tests {
             id: channel.id.clone(),
             name: "renamed".to_string(),
             group_id: Some(group.id.clone()),
-            channel_symbol: None,
             description: Some("changed".to_string()),
             sort_order: 5,
-            is_archived: false,
+            ..Default::default()
         };
         assert_refused(update_category(&mut conn, &edit).map(|_| ()));
         let ungroup = [placement(None)];
@@ -1167,6 +1277,7 @@ mod tests {
             name: "Renamed".to_string(),
             is_collapsed: true,
             sort_order: 3,
+            ..Default::default()
         };
         assert_refused(create_category_group(&mut conn, &new_group("Ops")).map(|_| ()));
         assert_refused(update_category_group(&mut conn, &rename).map(|_| ()));
@@ -1193,14 +1304,13 @@ mod tests {
         let new_channel = NewCategoryInput {
             project_id: project_id.clone(),
             name: "ops".to_string(),
-            group_id: None,
-            channel_symbol: None,
-            description: None,
+            ..Default::default()
         };
         let other = create_category(&mut conn, &new_channel).unwrap();
         let new_group = NewCategoryGroupInput {
             project_id: project_id.clone(),
             name: "Design".to_string(),
+            ..Default::default()
         };
         let group = create_category_group(&mut conn, &new_group).unwrap();
         let outside = sandbox.join("outside");
@@ -1230,10 +1340,8 @@ mod tests {
             id: channel.id.clone(),
             name: channel.name.clone(),
             group_id: Some(group.id.clone()),
-            channel_symbol: None,
-            description: None,
-            sort_order: 0,
             is_archived: true,
+            ..Default::default()
         };
         assert!(update_category(&mut conn, &archive).unwrap().is_archived);
         delete_category_group(&mut conn, &group.id).unwrap();
@@ -1241,6 +1349,66 @@ mod tests {
         assert_eq!(fs::read_dir(&outside).unwrap().count(), 0);
 
         let _ = fs::remove_dir(&entries_dir);
+        drop(conn);
+        let _ = fs::remove_dir_all(&sandbox);
+    }
+
+    #[test]
+    fn toggles_channel_highlighting_and_persists_category_and_group_colors() {
+        let sandbox = env::temp_dir().join(format!("stp_cat_color_hl_{}", Uuid::new_v4()));
+        let vault_root = sandbox.join("vault");
+        let mut conn = open_database(&vault_root.join("index").join("savetheplan.db")).unwrap();
+
+        let proj = create_project(
+            &mut conn,
+            &vault_root,
+            &NewProjectInput {
+                name: "Color Studio".to_string(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let grp = create_category_group(
+            &mut conn,
+            &NewCategoryGroupInput {
+                project_id: proj.id.clone(),
+                name: "Frontend".to_string(),
+                color_hex: Some("#10b981".to_string()),
+            },
+        )
+        .unwrap();
+        assert_eq!(grp.color_hex.as_deref(), Some("#10B981"));
+
+        let grp_cleared = set_category_group_color(&mut conn, &grp.id, None).unwrap();
+        assert!(grp_cleared.color_hex.is_none());
+
+        let chan = create_category(
+            &mut conn,
+            &NewCategoryInput {
+                project_id: proj.id.clone(),
+                name: "announcements".to_string(),
+                group_id: Some(grp.id),
+                color_hex: Some("#f43f5e".to_string()),
+                is_highlighted: Some(true),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(chan.is_highlighted);
+        assert_eq!(chan.color_hex.as_deref(), Some("#F43F5E"));
+
+        let unhighlighted = set_category_highlighted(&mut conn, &chan.id, false).unwrap();
+        assert!(!unhighlighted.is_highlighted);
+        assert_eq!(unhighlighted.color_hex.as_deref(), Some("#F43F5E"));
+
+        let rehighlighted = set_category_highlighted(&mut conn, &chan.id, true).unwrap();
+        assert!(rehighlighted.is_highlighted);
+
+        let color_cleared = set_category_color(&mut conn, &chan.id, None).unwrap();
+        assert!(color_cleared.color_hex.is_none());
+        assert!(color_cleared.is_highlighted);
+
         drop(conn);
         let _ = fs::remove_dir_all(&sandbox);
     }

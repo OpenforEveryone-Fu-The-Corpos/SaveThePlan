@@ -1053,9 +1053,7 @@ mod tests {
             &vault_root,
             &NewProjectInput {
                 name: "Dynamic Columns Engine".to_string(),
-                icon_image_source_path: None,
-                icon_bg_hex: None,
-                overview_markdown: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -1109,9 +1107,7 @@ mod tests {
             &NewCategoryInput {
                 project_id: proj.id.clone(),
                 name: "dev stream".to_string(),
-                group_id: None,
-                channel_symbol: None,
-                description: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -1187,9 +1183,7 @@ mod tests {
             &vault_root,
             &NewProjectInput {
                 name: "Task Cleanup".to_string(),
-                icon_image_source_path: None,
-                icon_bg_hex: None,
-                overview_markdown: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -1278,9 +1272,7 @@ mod tests {
             &vault_root,
             &NewProjectInput {
                 name: "Task Guard".to_string(),
-                icon_image_source_path: None,
-                icon_bg_hex: None,
-                overview_markdown: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -1351,9 +1343,7 @@ mod tests {
             &NewCategoryInput {
                 project_id: proj.id.clone(),
                 name: "notes".to_string(),
-                group_id: None,
-                channel_symbol: None,
-                description: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -1408,9 +1398,7 @@ mod tests {
                 &old_vault,
                 &NewProjectInput {
                     name: "Relocated".to_string(),
-                    icon_image_source_path: None,
-                    icon_bg_hex: None,
-                    overview_markdown: None,
+                    ..Default::default()
                 },
             )
             .unwrap();
@@ -1469,9 +1457,7 @@ mod tests {
             &vault_root,
             &NewProjectInput {
                 name: "Linked Plan".to_string(),
-                icon_image_source_path: None,
-                icon_bg_hex: None,
-                overview_markdown: None,
+                ..Default::default()
             },
         )
         .unwrap();

@@ -125,14 +125,32 @@ pub fn run() {
     let build_result = tauri::Builder::default()
         .manage(app_state)
         .on_window_event(|window, event| {
-            if window.label() == window_cmds::MAIN_WINDOW_LABEL
-                && matches!(event, WindowEvent::Destroyed)
-            {
-                if let Some(plan_win) = window
-                    .app_handle()
-                    .get_webview_window(window_cmds::PROJECT_PLAN_WINDOW_LABEL)
-                {
-                    let _ = plan_win.close();
+            if window.label() == window_cmds::MAIN_WINDOW_LABEL {
+                match event {
+                    WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        if let Some(app_state) = window.try_state::<AppState>() {
+                            window_cmds::begin_application_exit(
+                                window.app_handle(),
+                                app_state.inner(),
+                            );
+                        } else {
+                            window.app_handle().exit(0);
+                        }
+                        return;
+                    }
+                    WindowEvent::Destroyed => {
+                        if let Some(app_state) = window.try_state::<AppState>() {
+                            window_cmds::begin_application_exit(
+                                window.app_handle(),
+                                app_state.inner(),
+                            );
+                        } else {
+                            window.app_handle().exit(0);
+                        }
+                        return;
+                    }
+                    _ => {}
                 }
             }
 
@@ -183,6 +201,7 @@ pub fn run() {
             project_cmds::get_project_overview_stats_cmd,
             project_cmds::create_project_cmd,
             project_cmds::update_project_cmd,
+            project_cmds::update_project_theme_cmd,
             project_cmds::update_project_overview_cmd,
             project_cmds::set_project_archived_cmd,
             project_cmds::reorder_projects_cmd,
@@ -198,11 +217,14 @@ pub fn run() {
             category_cmds::create_category_group_cmd,
             category_cmds::update_category_group_cmd,
             category_cmds::set_category_group_collapsed_cmd,
+            category_cmds::set_category_group_color_cmd,
             category_cmds::reorder_category_groups_cmd,
             category_cmds::delete_category_group_cmd,
             category_cmds::list_categories_cmd,
             category_cmds::create_category_cmd,
             category_cmds::update_category_cmd,
+            category_cmds::set_category_highlighted_cmd,
+            category_cmds::set_category_color_cmd,
             category_cmds::reorder_categories_cmd,
             category_cmds::move_and_reorder_categories_cmd,
             category_cmds::delete_category_cmd,
@@ -240,6 +262,7 @@ pub fn run() {
             kanban_cmds::set_entry_kanban_column_cmd,
             kanban_cmds::delete_kanban_task_cmd,
             window_cmds::open_project_plan_window_cmd,
+            window_cmds::close_window_cmd,
             theme_cmds::get_theme_studio_bundle_cmd,
             theme_cmds::update_theme_settings_cmd,
             backup_cmds::list_backup_targets_cmd,
@@ -286,15 +309,16 @@ pub fn run() {
             window_cmds::focus_main_window(&ipc_handle);
         }
         InstanceCommand::Shutdown => {
-            ipc_state.shutdown_cleanly();
-            ipc_handle.exit(0);
+            window_cmds::begin_application_exit(&ipc_handle, &ipc_state);
         }
     });
 
-    app.run(move |_app_handle, event| {
+    app.run(move |app_handle, event| {
         if let RunEvent::Exit = event {
             exit_state.shutdown_cleanly();
             primary_guard.release_lock_file();
+            app_handle.cleanup_before_exit();
+            std::process::exit(0);
         }
     });
 }
@@ -429,9 +453,8 @@ mod step3_integration_tests {
                 &vault_root,
                 &NewProjectInput {
                     name: "Backup Verification Project".to_string(),
-                    icon_image_source_path: None,
-                    icon_bg_hex: None,
                     overview_markdown: Some("Initial project overview".to_string()),
+                    ..Default::default()
                 },
             )
             .unwrap();
@@ -440,9 +463,7 @@ mod step3_integration_tests {
                 &NewCategoryInput {
                     project_id: proj.id.clone(),
                     name: "Engineering".to_string(),
-                    group_id: None,
-                    channel_symbol: None,
-                    description: None,
+                    ..Default::default()
                 },
             )
             .unwrap();
@@ -572,9 +593,7 @@ mod step3_integration_tests {
                 &initial_vault,
                 &NewProjectInput {
                     name: "Portable Alpha".to_string(),
-                    icon_image_source_path: None,
-                    icon_bg_hex: None,
-                    overview_markdown: None,
+                    ..Default::default()
                 },
             )
             .unwrap();
@@ -583,9 +602,7 @@ mod step3_integration_tests {
                 &NewCategoryInput {
                     project_id: proj.id.clone(),
                     name: "General".to_string(),
-                    group_id: None,
-                    channel_symbol: None,
-                    description: None,
+                    ..Default::default()
                 },
             )
             .unwrap();

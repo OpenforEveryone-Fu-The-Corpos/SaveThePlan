@@ -11,6 +11,7 @@
 import React, { useState } from "react";
 import { extractErrorMessage, tauriClient } from "../../ipc/tauriClient";
 import { useBackupStore } from "../../stores/useBackupStore";
+import { useDeleteConfirmStore } from "../../stores/useDeleteConfirmStore";
 import { useProjectStore } from "../../stores/useProjectStore";
 import type { BackupTarget } from "../../types/backup";
 import {
@@ -38,6 +39,7 @@ export const BackupManagerModal: React.FC = () => {
   const deleteTarget = useBackupStore((s) => s.deleteTarget);
   const runTargetNow = useBackupStore((s) => s.runTargetNow);
   const runAllNow = useBackupStore((s) => s.runAllNow);
+  const requestDeleteConfirm = useDeleteConfirmStore((s) => s.requestDeleteConfirm);
 
   const vaultStatus = useProjectStore((s) => s.vaultStatus);
   const openVaultInExplorer = useProjectStore((s) => s.openVaultInExplorer);
@@ -532,9 +534,18 @@ export const BackupManagerModal: React.FC = () => {
                             className="icon-action-btn is-danger"
                             title="Remove Backup Target"
                             onClick={() => {
-                              void deleteTarget(target.id).catch((err) =>
-                                setLocalError(extractErrorMessage(err)),
-                              );
+                              requestDeleteConfirm({
+                                title: "Remove Backup Target?",
+                                targetName: `${target.label} (${target.targetPath})`,
+                                description:
+                                  "Removes this backup target from scheduled snapshots in SaveThePlan. Existing verified snapshots already stored in that folder remain untouched on disk.",
+                                confirmLabel: "Remove Target",
+                                severity: "standard",
+                                onConfirm: () =>
+                                  deleteTarget(target.id).catch((err) =>
+                                    setLocalError(extractErrorMessage(err)),
+                                  ),
+                              });
                             }}
                           >
                             <TrashIcon size={14} />

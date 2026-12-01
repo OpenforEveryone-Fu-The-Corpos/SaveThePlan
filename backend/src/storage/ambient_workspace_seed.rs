@@ -221,12 +221,12 @@ fn seed_markdown_indexer_archive(
         vault_root,
         &NewProjectInput {
             name: "Local Markdown Indexer".to_string(),
-            icon_image_source_path: None,
             icon_bg_hex: Some("#252830".to_string()),
             overview_markdown: Some(
                 "# Local Markdown Indexer\n\nCompleted sprint notes for local SQLite FTS5 document indexing and incremental checksum caching.\n"
                     .to_string(),
             ),
+            ..Default::default()
         },
     )?;
     track_seeded_project(conn, &proj.id)?;
@@ -236,6 +236,7 @@ fn seed_markdown_indexer_archive(
         &NewCategoryGroupInput {
             project_id: proj.id.clone(),
             name: "Core Architecture".to_string(),
+            ..Default::default()
         },
     )?;
     let grp_rel = create_category_group(
@@ -243,6 +244,7 @@ fn seed_markdown_indexer_archive(
         &NewCategoryGroupInput {
             project_id: proj.id.clone(),
             name: "Release Cycle".to_string(),
+            ..Default::default()
         },
     )?;
 
@@ -252,8 +254,7 @@ fn seed_markdown_indexer_archive(
             project_id: proj.id.clone(),
             name: "sqlite wal notes".to_string(),
             group_id: Some(grp_arch.id.clone()),
-            channel_symbol: None,
-            description: None,
+            ..Default::default()
         },
     )?;
     let ch_tok = create_category(
@@ -262,8 +263,7 @@ fn seed_markdown_indexer_archive(
             project_id: proj.id.clone(),
             name: "tokenizer metrics".to_string(),
             group_id: Some(grp_arch.id.clone()),
-            channel_symbol: None,
-            description: None,
+            ..Default::default()
         },
     )?;
     let ch_rel = create_category(
@@ -272,8 +272,7 @@ fn seed_markdown_indexer_archive(
             project_id: proj.id.clone(),
             name: "milestone summary".to_string(),
             group_id: Some(grp_rel.id),
-            channel_symbol: None,
-            description: None,
+            ..Default::default()
         },
     )?;
 
@@ -364,12 +363,12 @@ fn seed_desktop_layout_archive(
         vault_root,
         &NewProjectInput {
             name: "Desktop Layout Studio".to_string(),
-            icon_image_source_path: None,
             icon_bg_hex: Some("#1F2A40".to_string()),
             overview_markdown: Some(
                 "# Desktop Layout Studio\n\nArchived Fluent dark mode spacing tokens, tabular numeral checks, and keyboard navigation notes.\n"
                     .to_string(),
             ),
+            ..Default::default()
         },
     )?;
     track_seeded_project(conn, &proj.id)?;
@@ -379,6 +378,7 @@ fn seed_desktop_layout_archive(
         &NewCategoryGroupInput {
             project_id: proj.id.clone(),
             name: "Design Tokens".to_string(),
+            ..Default::default()
         },
     )?;
 
@@ -388,8 +388,7 @@ fn seed_desktop_layout_archive(
             project_id: proj.id.clone(),
             name: "typography scale".to_string(),
             group_id: Some(grp_ui.id.clone()),
-            channel_symbol: None,
-            description: None,
+            ..Default::default()
         },
     )?;
     let ch_keys = create_category(
@@ -398,8 +397,7 @@ fn seed_desktop_layout_archive(
             project_id: proj.id.clone(),
             name: "keyboard shortcuts".to_string(),
             group_id: Some(grp_ui.id),
-            channel_symbol: None,
-            description: None,
+            ..Default::default()
         },
     )?;
 
@@ -548,9 +546,7 @@ mod tests {
             vault_root,
             &NewProjectInput {
                 name: name.to_string(),
-                icon_image_source_path: None,
-                icon_bg_hex: None,
-                overview_markdown: None,
+                ..Default::default()
             },
         )
         .unwrap()

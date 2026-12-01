@@ -19,9 +19,25 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+const SCHEDULER_SHUTDOWN_JOIN_TIMEOUT: Duration = Duration::from_millis(400);
+
 struct SchedulerSignalState {
     stopping: bool,
+    worker_exited: bool,
     generation: u64,
+}
+
+struct SchedulerWorkerExitGuard {
+    shared: Arc<(Mutex<SchedulerSignalState>, Condvar)>,
+}
+
+impl Drop for SchedulerWorkerExitGuard {
+    fn drop(&mut self) {
+        let (lock, cvar) = &*self.shared;
+        let mut guard = lock.lock();
+        guard.worker_exited = true;
+        cvar.notify_all();
+    }
 }
 
 pub struct BackupSchedulerHandle {
@@ -34,6 +50,7 @@ impl BackupSchedulerHandle {
         let shared = Arc::new((
             Mutex::new(SchedulerSignalState {
                 stopping: false,
+                worker_exited: false,
                 generation: 0,
             }),
             Condvar::new(),
@@ -59,14 +76,23 @@ impl BackupSchedulerHandle {
     }
 
     pub fn shutdown(&mut self) {
-        {
+        let exited_in_time = {
             let (lock, cvar) = &*self.shared;
             let mut guard = lock.lock();
             guard.stopping = true;
             cvar.notify_all();
-        }
+            if !guard.worker_exited {
+                let _ = cvar.wait_for(&mut guard, SCHEDULER_SHUTDOWN_JOIN_TIMEOUT);
+            }
+            guard.worker_exited
+        };
+
         if let Some(handle) = self.worker.take() {
-            let _ = handle.join();
+            if exited_in_time {
+                let _ = handle.join();
+            }
+            /* If a removable or network backup drive is stalled inside kernel I/O past 400ms,
+            dropping the JoinHandle detaches the worker so closing the app never hangs */
         }
     }
 }
@@ -78,6 +104,9 @@ impl Drop for BackupSchedulerHandle {
 }
 
 fn scheduler_loop(state: AppState, shared: Arc<(Mutex<SchedulerSignalState>, Condvar)>) {
+    let _exit_guard = SchedulerWorkerExitGuard {
+        shared: Arc::clone(&shared),
+    };
     let (lock, cvar) = &*shared;
 
     /* Once per process start: drop staged index copies that a crash left behind. A short lived
@@ -90,6 +119,10 @@ fn scheduler_loop(state: AppState, shared: Arc<(Mutex<SchedulerSignalState>, Con
         .spawn(move || remove_stale_sqlite_staging_dirs(&cleanup_config_dir));
 
     loop {
+        if state.is_shutting_down() {
+            return;
+        }
+
         let observed_gen = {
             let guard = lock.lock();
             if guard.stopping {
@@ -101,14 +134,14 @@ fn scheduler_loop(state: AppState, shared: Arc<(Mutex<SchedulerSignalState>, Con
         let (due_ids, next_wait_ms) = inspect_due_targets_and_next_wait(&state);
 
         for target_id in due_ids {
-            if lock.lock().stopping {
+            if state.is_shutting_down() || lock.lock().stopping {
                 return;
             }
             let _ = run_snapshot_for_target(&state, &target_id, false);
         }
 
         let mut guard = lock.lock();
-        if guard.stopping {
+        if guard.stopping || state.is_shutting_down() {
             return;
         }
         if guard.generation != observed_gen {
@@ -131,8 +164,14 @@ fn scheduler_loop(state: AppState, shared: Arc<(Mutex<SchedulerSignalState>, Con
 }
 
 fn inspect_due_targets_and_next_wait(state: &AppState) -> (Vec<String>, Option<i64>) {
+    if state.is_shutting_down() {
+        return (Vec::new(), None);
+    }
+
     let targets = {
-        let session = state.lock_session();
+        let Some(session) = state.0.session.try_lock_for(Duration::from_millis(200)) else {
+            return (Vec::new(), Some(2_000));
+        };
         match list_enabled_backup_targets(&session.db) {
             Ok(list) => list,
             Err(_) => return (Vec::new(), Some(60_000)),

@@ -22,6 +22,7 @@ import { GlobalSearchModal } from "./components/search/GlobalSearchModal";
 import { AppLockScreen } from "./components/security/AppLockScreen";
 import { SecurityCenterModal } from "./components/security/SecurityCenterModal";
 import { SettingsModal } from "./components/settings/SettingsModal";
+import { ConfirmDeleteModal } from "./components/shell/ConfirmDeleteModal";
 import { FluentContextMenu } from "./components/shell/FluentContextMenu";
 import { PointerDragGhost } from "./components/shell/PointerDragGhost";
 import { WindowTopBar } from "./components/shell/WindowTopBar";
@@ -33,6 +34,10 @@ import { MetadataManagerModal } from "./components/stream/MetadataManagerModal";
 import { tauriClient } from "./ipc/tauriClient";
 import { useBackupStore } from "./stores/useBackupStore";
 import { useContextMenuStore } from "./stores/useContextMenuStore";
+import {
+  DELETE_MUTE_SYNC_EVENT,
+  useDeleteConfirmStore,
+} from "./stores/useDeleteConfirmStore";
 import { useKanbanStore } from "./stores/useKanbanStore";
 import { useLightboxStore } from "./stores/useLightboxStore";
 import { useProjectStore } from "./stores/useProjectStore";
@@ -48,8 +53,10 @@ export const App: React.FC = () => {
   const isProjectPlanWindow = queryParams.get("window") === "project_plan";
   const initialQueryProjectId = queryParams.get("projectId");
 
+  const projects = useProjectStore((s) => s.projects);
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const activeCategoryId = useProjectStore((s) => s.activeCategoryId);
+  const categoryGroups = useProjectStore((s) => s.categoryGroups);
   const categories = useProjectStore((s) => s.categories);
   const stageMode = useProjectStore((s) => s.stageMode);
   const initializeWorkspace = useProjectStore((s) => s.initializeWorkspace);
@@ -67,6 +74,7 @@ export const App: React.FC = () => {
   const closeMetadataModal = useStreamStore((s) => s.closeMetadataModal);
 
   const initializeTheme = useThemeStore((s) => s.initializeTheme);
+  const syncActiveContext = useThemeStore((s) => s.syncActiveContext);
   const closeThemeStudio = useThemeStore((s) => s.closeThemeStudio);
 
   const openSearchModal = useSearchStore((s) => s.openSearchModal);
@@ -87,6 +95,10 @@ export const App: React.FC = () => {
 
   const closeContextMenu = useContextMenuStore((s) => s.closeContextMenu);
   const closeLightbox = useLightboxStore((s) => s.closeLightbox);
+  const cancelDeleteConfirm = useDeleteConfirmStore((s) => s.cancelDeleteConfirm);
+  const setSuppressForSession = useDeleteConfirmStore(
+    (s) => s.setSuppressForSession,
+  );
 
   const [isOsFileHovering, setIsOsFileHovering] = useState(false);
 
@@ -107,6 +119,37 @@ export const App: React.FC = () => {
     initializeSecurity,
     initializeWorkspace,
     initialQueryProjectId,
+  ]);
+
+  /* Sync 3-layer Appearance Engine (Global -> Per-Server Design -> Per-Category Color Theme) */
+  useEffect(() => {
+    const activeProject =
+      projects.find((p) => p.id === activeProjectId) ?? null;
+
+    let effectiveCategoryColor: string | null = null;
+    if (!isProjectPlanWindow && stageMode === "category" && activeCategoryId) {
+      const activeCat =
+        categories.find((c) => c.id === activeCategoryId) ?? null;
+      const parentGroup = activeCat?.groupId
+        ? categoryGroups.find((g) => g.id === activeCat.groupId) ?? null
+        : null;
+      effectiveCategoryColor =
+        activeCat?.colorHex ?? parentGroup?.colorHex ?? null;
+    }
+
+    syncActiveContext({
+      project: activeProject,
+      categoryColorHex: effectiveCategoryColor,
+    });
+  }, [
+    projects,
+    activeProjectId,
+    categories,
+    categoryGroups,
+    activeCategoryId,
+    stageMode,
+    isProjectPlanWindow,
+    syncActiveContext,
   ]);
 
   useEffect(() => {
@@ -182,6 +225,7 @@ export const App: React.FC = () => {
     let unlistenSync: (() => void) | null = null;
     let unlistenSecurity: (() => void) | null = null;
     let unlistenFocusPlan: (() => void) | null = null;
+    let unlistenDeleteMute: (() => void) | null = null;
 
     void listen<WorkspaceSyncEvent>("workspace:sync", (ev) => {
       const payload = ev.payload;
@@ -231,6 +275,12 @@ export const App: React.FC = () => {
       unlistenSecurity = fn;
     });
 
+    void listen<boolean>(DELETE_MUTE_SYNC_EVENT, (ev) => {
+      setSuppressForSession(Boolean(ev.payload), false);
+    }).then((fn) => {
+      unlistenDeleteMute = fn;
+    });
+
     if (isProjectPlanWindow) {
       void listen<string | null>("workspace:focus_project_plan", (ev) => {
         if (ev.payload) {
@@ -244,6 +294,7 @@ export const App: React.FC = () => {
     return () => {
       if (unlistenSync) unlistenSync();
       if (unlistenSecurity) unlistenSecurity();
+      if (unlistenDeleteMute) unlistenDeleteMute();
       if (unlistenFocusPlan) unlistenFocusPlan();
     };
   }, [
@@ -256,6 +307,7 @@ export const App: React.FC = () => {
     refreshActiveCategoryStream,
     loadProjectMetadata,
     selectProject,
+    setSuppressForSession,
     activeProjectId,
     activeCategoryId,
     categoryFilterId,
@@ -270,6 +322,10 @@ export const App: React.FC = () => {
         e.preventDefault();
         openSearchModal("search");
       } else if (e.key === "Escape") {
+        if (useDeleteConfirmStore.getState().pendingRequest) {
+          cancelDeleteConfirm();
+          return;
+        }
         closeContextMenu();
         closeLightbox();
         closeSearchModal();
@@ -289,6 +345,7 @@ export const App: React.FC = () => {
     isAppLocked,
     isProjectPlanWindow,
     openSearchModal,
+    cancelDeleteConfirm,
     closeContextMenu,
     closeLightbox,
     closeSearchModal,
@@ -343,6 +400,7 @@ export const App: React.FC = () => {
         </div>
         <KanbanTaskModal />
         <FluentContextMenu />
+        <ConfirmDeleteModal />
         <PointerDragGhost />
       </div>
     );
@@ -387,6 +445,7 @@ export const App: React.FC = () => {
       <SettingsModal />
       <MediaLightboxModal />
       <FluentContextMenu />
+      <ConfirmDeleteModal />
       <PointerDragGhost />
     </div>
   );

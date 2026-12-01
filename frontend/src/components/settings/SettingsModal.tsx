@@ -10,11 +10,13 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useBackupStore } from "../../stores/useBackupStore";
+import { useDeleteConfirmStore } from "../../stores/useDeleteConfirmStore";
 import { useProjectStore } from "../../stores/useProjectStore";
 import { useSecurityStore } from "../../stores/useSecurityStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 import { useThemeStore } from "../../stores/useThemeStore";
 import {
+  AlertTriangleIcon,
   BackupDriveIcon,
   CloseIcon,
   FolderVaultIcon,
@@ -35,9 +37,18 @@ export const SettingsModal: React.FC = () => {
 
   const vaultStatus = useProjectStore((s) => s.vaultStatus);
   const openVaultInExplorer = useProjectStore((s) => s.openVaultInExplorer);
+  const themeSettings = useThemeStore((s) => s.settings);
+  const updateThemeSettings = useThemeStore((s) => s.updateThemeSettings);
   const openThemeStudio = useThemeStore((s) => s.openThemeStudio);
   const openBackupModal = useBackupStore((s) => s.openBackupModal);
   const openSecurityModal = useSecurityStore((s) => s.openSecurityModal);
+
+  const suppressDeleteWarnings = useDeleteConfirmStore(
+    (s) => s.suppressForSession,
+  );
+  const setSuppressDeleteWarnings = useDeleteConfirmStore(
+    (s) => s.setSuppressForSession,
+  );
 
   const [copiedLink, setCopiedLink] = useState<
     "youtube" | "github" | "website" | null
@@ -75,11 +86,18 @@ export const SettingsModal: React.FC = () => {
     return null;
   }
 
+  const handleToggleCategoryColorTheme = () => {
+    void updateThemeSettings({
+      ...themeSettings,
+      categoryColorThemeEnabled: !themeSettings.categoryColorThemeEnabled,
+    });
+  };
+
   return (
     <div className="modal-backdrop" onClick={closeSettings}>
       <div
         className="modal-card"
-        style={{ maxWidth: "460px" }}
+        style={{ maxWidth: "490px" }}
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
@@ -103,6 +121,83 @@ export const SettingsModal: React.FC = () => {
 
         <div className="modal-body" style={{ gap: "10px" }}>
           <div className="surface-panel">
+            <div className="surface-panel-body" style={{ gap: "10px", padding: "10px 12px" }}>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "12px",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                  <span style={{ marginTop: "2px", color: "var(--accent)" }}>
+                    <PaletteIcon size={15} />
+                  </span>
+                  <div>
+                    <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-primary)" }}>
+                      Category &amp; Channel Color Themes
+                    </div>
+                    <div style={{ fontSize: "11px", color: "var(--text-muted)", lineHeight: 1.35 }}>
+                      Automatically tint workspace surfaces, gradients, and accents with the selected category or channel color (Default: On)
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={themeSettings.categoryColorThemeEnabled}
+                  className={`fluent-switch ${themeSettings.categoryColorThemeEnabled ? "is-on" : ""}`}
+                  onClick={handleToggleCategoryColorTheme}
+                >
+                  <span className="fluent-switch-thumb" />
+                </button>
+              </div>
+
+              <div style={{ height: "1px", backgroundColor: "var(--border-subtle)" }} />
+
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "12px",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                  <span
+                    style={{
+                      marginTop: "2px",
+                      color: suppressDeleteWarnings ? "var(--warning)" : "var(--accent)",
+                    }}
+                  >
+                    <AlertTriangleIcon size={15} />
+                  </span>
+                  <div>
+                    <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-primary)" }}>
+                      Delete Confirmation Warnings
+                    </div>
+                    <div style={{ fontSize: "11px", color: "var(--text-muted)", lineHeight: 1.35 }}>
+                      {suppressDeleteWarnings
+                        ? "Muted for this session — click switch to ask before deletions again"
+                        : "Always ask before deleting servers, categories, channels, tasks, or entries"}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={!suppressDeleteWarnings}
+                  className={`fluent-switch ${!suppressDeleteWarnings ? "is-on" : ""}`}
+                  onClick={() => setSuppressDeleteWarnings(!suppressDeleteWarnings)}
+                >
+                  <span className="fluent-switch-thumb" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="surface-panel">
             <div className="surface-panel-body" style={{ gap: "8px", padding: "10px 12px" }}>
               <div
                 style={{
@@ -116,10 +211,10 @@ export const SettingsModal: React.FC = () => {
                   <PaletteIcon size={15} />
                   <div>
                     <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-primary)" }}>
-                      Appearance and Surface Gradients
+                      Server &amp; Global Appearance Studio
                     </div>
                     <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                      Color presets, sharp corners, gradients, and text size
+                      Per-server designs, 20 palettes, corners, gradients, and text size
                     </div>
                   </div>
                 </div>
@@ -129,7 +224,7 @@ export const SettingsModal: React.FC = () => {
                   style={{ height: "26px", padding: "0 10px" }}
                   onClick={() => {
                     closeSettings();
-                    openThemeStudio();
+                    openThemeStudio("project");
                   }}
                 >
                   Open

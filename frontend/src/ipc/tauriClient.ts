@@ -21,6 +21,7 @@ import type {
   UpdateCategoryGroupInput,
   UpdateCategoryInput,
   UpdateProjectInput,
+  UpdateProjectThemeInput,
   VaultStatusInfo,
 } from "../types/workspace";
 import type {
@@ -91,6 +92,8 @@ export const tauriClient = {
     invoke<Project>("create_project_cmd", { input }),
   updateProject: (input: UpdateProjectInput) =>
     invoke<Project>("update_project_cmd", { input }),
+  updateProjectTheme: (input: UpdateProjectThemeInput) =>
+    invoke<Project>("update_project_theme_cmd", { input }),
   updateProjectOverview: (projectId: string, overviewMarkdown: string) =>
     invoke<Project>("update_project_overview_cmd", { projectId, overviewMarkdown }),
   setProjectArchived: (projectId: string, isArchived: boolean) =>
@@ -123,6 +126,8 @@ export const tauriClient = {
     invoke<CategoryGroup>("update_category_group_cmd", { input }),
   setCategoryGroupCollapsed: (groupId: string, isCollapsed: boolean) =>
     invoke<CategoryGroup>("set_category_group_collapsed_cmd", { groupId, isCollapsed }),
+  setCategoryGroupColor: (groupId: string, colorHex: string | null) =>
+    invoke<CategoryGroup>("set_category_group_color_cmd", { groupId, colorHex }),
   reorderCategoryGroups: (projectId: string, orderedGroupIds: string[]) =>
     invoke<CategoryGroup[]>("reorder_category_groups_cmd", { projectId, orderedGroupIds }),
   deleteCategoryGroup: (groupId: string) =>
@@ -134,6 +139,10 @@ export const tauriClient = {
     invoke<Category>("create_category_cmd", { input }),
   updateCategory: (input: UpdateCategoryInput) =>
     invoke<Category>("update_category_cmd", { input }),
+  setCategoryHighlighted: (categoryId: string, isHighlighted: boolean) =>
+    invoke<Category>("set_category_highlighted_cmd", { categoryId, isHighlighted }),
+  setCategoryColor: (categoryId: string, colorHex: string | null) =>
+    invoke<Category>("set_category_color_cmd", { categoryId, colorHex }),
   reorderCategories: (projectId: string, orderedIds: string[]) =>
     invoke<void>("reorder_categories_cmd", { projectId, orderedIds }),
   moveAndReorderCategories: (projectId: string, placements: CategoryPlacementInput[]) =>
@@ -243,6 +252,7 @@ export const tauriClient = {
 
   openProjectPlanWindow: (projectId?: string | null) =>
     invoke<void>("open_project_plan_window_cmd", { projectId: projectId ?? null }),
+  closeCurrentWindow: () => invoke<void>("close_window_cmd"),
 
   /* Theme Studio and Appearance Engine */
   getThemeStudioBundle: () =>

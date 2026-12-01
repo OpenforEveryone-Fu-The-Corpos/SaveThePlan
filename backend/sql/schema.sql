@@ -8,7 +8,7 @@
  * in all copies and derivative works.
  * ============================================================================ */
 
-/* SaveThePlan Local SQLite and FTS5 Schema V2 */
+/* SaveThePlan Local SQLite and FTS5 Schema V3 */
 /* 100 percent offline embedded index synchronized with local vault files */
 
 PRAGMA synchronous = FULL;
@@ -23,6 +23,10 @@ CREATE TABLE IF NOT EXISTS projects (
     initials TEXT NOT NULL CHECK (length(trim(initials)) BETWEEN 1 AND 4),
     icon_image_path TEXT,
     icon_bg_hex TEXT NOT NULL DEFAULT '#313338' CHECK (length(icon_bg_hex) = 7 AND substr(icon_bg_hex, 1, 1) = '#'),
+    theme_preset_id TEXT REFERENCES theme_presets(id) ON DELETE SET NULL,
+    theme_accent_hex TEXT CHECK (theme_accent_hex IS NULL OR (length(theme_accent_hex) = 7 AND substr(theme_accent_hex, 1, 1) = '#')),
+    theme_corner_style TEXT CHECK (theme_corner_style IS NULL OR theme_corner_style IN ('sharp', 'soft', 'round')),
+    theme_gradient_mode TEXT CHECK (theme_gradient_mode IS NULL OR theme_gradient_mode IN ('flat', 'subtle', 'rich')),
     overview_markdown TEXT NOT NULL DEFAULT '',
     vault_folder_path TEXT NOT NULL UNIQUE,
     sort_order INTEGER NOT NULL DEFAULT 0,
@@ -40,6 +44,7 @@ CREATE TABLE IF NOT EXISTS category_groups (
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     name TEXT NOT NULL CHECK (length(trim(name)) > 0),
     name_normalized TEXT NOT NULL CHECK (length(trim(name_normalized)) > 0),
+    color_hex TEXT CHECK (color_hex IS NULL OR (length(color_hex) = 7 AND substr(color_hex, 1, 1) = '#')),
     sort_order INTEGER NOT NULL DEFAULT 0,
     is_collapsed INTEGER NOT NULL DEFAULT 0 CHECK (is_collapsed IN (0, 1)),
     created_at INTEGER NOT NULL,
@@ -59,6 +64,8 @@ CREATE TABLE IF NOT EXISTS categories (
     slug TEXT NOT NULL CHECK (length(trim(slug)) > 0),
     channel_symbol TEXT NOT NULL DEFAULT '#',
     description TEXT NOT NULL DEFAULT '',
+    color_hex TEXT CHECK (color_hex IS NULL OR (length(color_hex) = 7 AND substr(color_hex, 1, 1) = '#')),
+    is_highlighted INTEGER NOT NULL DEFAULT 0 CHECK (is_highlighted IN (0, 1)),
     vault_folder_path TEXT NOT NULL,
     sort_order INTEGER NOT NULL DEFAULT 0,
     is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
@@ -406,6 +413,7 @@ CREATE TABLE IF NOT EXISTS theme_settings (
     corner_style TEXT NOT NULL DEFAULT 'sharp' CHECK (corner_style IN ('sharp', 'soft', 'round')),
     gradient_mode TEXT NOT NULL DEFAULT 'subtle' CHECK (gradient_mode IN ('flat', 'subtle', 'rich')),
     font_size_px INTEGER NOT NULL DEFAULT 15 CHECK (font_size_px BETWEEN 8 AND 72),
+    category_color_theme_enabled INTEGER NOT NULL DEFAULT 1 CHECK (category_color_theme_enabled IN (0, 1)),
     updated_at INTEGER NOT NULL
 );
 
@@ -457,10 +465,12 @@ INSERT OR IGNORE INTO theme_presets (
 /* Seed Singleton Theme Settings and Security Settings */
 INSERT OR IGNORE INTO theme_settings (
     id, active_preset_id, use_custom_accent, custom_accent_hex,
-    ui_density, sidebar_width, corner_style, gradient_mode, font_size_px, updated_at
+    ui_density, sidebar_width, corner_style, gradient_mode, font_size_px,
+    category_color_theme_enabled, updated_at
 ) VALUES (
     1, 'discord_ash', 0, '#E5B842',
-    'normal', 'normal', 'sharp', 'subtle', 15, 0
+    'normal', 'normal', 'sharp', 'subtle', 15,
+    1, 0
 );
 
 INSERT OR IGNORE INTO security_settings (

@@ -17,6 +17,7 @@ import {
   CloseIcon,
   PinIcon,
   SearchIcon,
+  StarHighlightIcon,
 } from "../icons/LocalIcons";
 import { BacklinksDrawer } from "./BacklinksDrawer";
 import { EntryComposer } from "./EntryComposer";
@@ -28,6 +29,9 @@ export const CategoryView: React.FC = () => {
   const categories = useProjectStore((s) => s.categories);
   const activeCategoryId = useProjectStore((s) => s.activeCategoryId);
   const openEditCategoryModal = useProjectStore((s) => s.openEditCategoryModal);
+  const toggleCategoryHighlighted = useProjectStore(
+    (s) => s.toggleCategoryHighlighted,
+  );
   const openProjectPlanWindow = useProjectStore((s) => s.openProjectPlanWindow);
 
   const entries = useStreamStore((s) => s.entries);
@@ -79,13 +83,24 @@ export const CategoryView: React.FC = () => {
             e.clientY,
             [
               {
+                id: "highlight_active_channel",
+                label: activeCategory.isHighlighted
+                  ? "Remove Highlight"
+                  : "Highlight Channel",
+                checked: activeCategory.isHighlighted,
+                onSelect: () => {
+                  void toggleCategoryHighlighted(activeCategory);
+                },
+              },
+              {
                 id: "edit_active_channel",
-                label: "Rename Channel",
+                label: "Edit Channel & Color",
                 onSelect: () => openEditCategoryModal(activeCategory),
               },
               {
                 id: "toggle_pinned_drawer",
                 label: "Pinned Entries Drawer",
+                separatorBefore: true,
                 checked: openDrawer === "pinned",
                 onSelect: () => toggleSideDrawer("pinned"),
               },
@@ -111,6 +126,18 @@ export const CategoryView: React.FC = () => {
         <div className="category-header-left">
           <span className="category-header-hash">#</span>
           <h1 className="category-header-title">{activeCategory.name}</h1>
+          {activeCategory.isHighlighted && (
+            <span
+              title="Highlighted channel"
+              style={{
+                color: "var(--accent)",
+                display: "inline-flex",
+                alignItems: "center",
+              }}
+            >
+              <StarHighlightIcon size={13} filled={true} />
+            </span>
+          )}
           <span className="category-entry-count">
             · {entries.length} {entries.length === 1 ? "entry" : "entries"}
           </span>

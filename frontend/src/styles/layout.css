@@ -400,10 +400,11 @@
   min-height: 27px;
   padding: var(--density-item-py) var(--density-item-px);
   border-radius: var(--radius-sm);
+  border: 1px solid transparent;
   color: var(--text-secondary);
   font-size: 12.5px;
   cursor: pointer;
-  transition: background-color 100ms ease, color 100ms ease;
+  transition: background-color 100ms ease, color 100ms ease, border-color 100ms ease, box-shadow 100ms ease;
 }
 
 .sidebar-category-row:hover {
@@ -411,10 +412,39 @@
   color: var(--text-primary);
 }
 
-.sidebar-category-row.is-active {
-  background: var(--grad-card);
+.sidebar-category-row.is-highlighted {
+  background-color: var(--channel-tint-soft, var(--accent-soft));
+  border-color: var(--channel-tint-border, var(--accent-border));
+  box-shadow: inset 2.5px 0 0 var(--channel-tint, var(--accent));
   color: var(--text-primary);
   font-weight: 600;
+}
+
+.sidebar-category-row.is-highlighted:hover {
+  filter: brightness(1.06);
+}
+
+.sidebar-category-row.is-active {
+  background: var(--grad-card);
+  border-color: var(--channel-tint-border, var(--border-subtle));
+  box-shadow: inset 2.5px 0 0 var(--channel-tint, var(--accent));
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.sidebar-category-row.is-highlighted.is-active {
+  background: var(--grad-card);
+  border-color: var(--channel-tint-border, var(--accent));
+  box-shadow: inset 3px 0 0 var(--channel-tint, var(--accent)), 0 0 0 1px var(--channel-tint-soft, var(--accent-soft));
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.sidebar-highlight-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .sidebar-category-row.is-drop-before::before {

@@ -72,7 +72,8 @@ pub fn get_theme_preset_by_id(
 pub fn get_theme_settings(conn: &Connection) -> Result<ThemeSettings, AppError> {
     conn.query_row(
         "SELECT active_preset_id, use_custom_accent, custom_accent_hex,
-                ui_density, sidebar_width, corner_style, gradient_mode, font_size_px, updated_at
+                ui_density, sidebar_width, corner_style, gradient_mode, font_size_px,
+                category_color_theme_enabled, updated_at
          FROM theme_settings
          WHERE id = 1",
         [],
@@ -82,6 +83,7 @@ pub fn get_theme_settings(conn: &Connection) -> Result<ThemeSettings, AppError> 
             let sidebar_raw: String = row.get(4)?;
             let corner_raw: String = row.get(5)?;
             let grad_raw: String = row.get(6)?;
+            let cat_theme_int: i64 = row.get(8)?;
 
             Ok(ThemeSettings {
                 active_preset_id: row.get(0)?,
@@ -95,7 +97,8 @@ pub fn get_theme_settings(conn: &Connection) -> Result<ThemeSettings, AppError> 
                 gradient_mode: GradientMode::from_str_checked(&grad_raw)
                     .unwrap_or(GradientMode::Subtle),
                 font_size_px: row.get(7)?,
-                updated_at: row.get(8)?,
+                category_color_theme_enabled: cat_theme_int != 0,
+                updated_at: row.get(9)?,
             })
         },
     )
@@ -126,7 +129,8 @@ pub fn update_theme_settings(
              corner_style = ?6,
              gradient_mode = ?7,
              font_size_px = ?8,
-             updated_at = ?9
+             category_color_theme_enabled = ?9,
+             updated_at = ?10
          WHERE id = 1",
         params![
             input.active_preset_id.trim(),
@@ -137,6 +141,7 @@ pub fn update_theme_settings(
             input.corner_style.as_str(),
             input.gradient_mode.as_str(),
             input.font_size_px,
+            i64::from(input.category_color_theme_enabled),
             now_ms,
         ],
     )?;
@@ -267,6 +272,7 @@ mod tests {
         assert_eq!(bundle.settings.active_preset_id, "discord_ash");
         assert_eq!(bundle.settings.corner_style, CornerStyle::Sharp);
         assert_eq!(bundle.settings.font_size_px, 15);
+        assert!(bundle.settings.category_color_theme_enabled);
 
         let updated = update_theme_settings(
             &conn,
@@ -279,6 +285,7 @@ mod tests {
                 corner_style: CornerStyle::Soft,
                 gradient_mode: GradientMode::Rich,
                 font_size_px: 48,
+                category_color_theme_enabled: false,
             },
         )
         .unwrap();
@@ -291,6 +298,7 @@ mod tests {
         assert_eq!(updated.corner_style, CornerStyle::Soft);
         assert_eq!(updated.gradient_mode, GradientMode::Rich);
         assert_eq!(updated.font_size_px, 48);
+        assert!(!updated.category_color_theme_enabled);
 
         let invalid_font = update_theme_settings(
             &conn,
@@ -303,6 +311,7 @@ mod tests {
                 corner_style: CornerStyle::Round,
                 gradient_mode: GradientMode::Flat,
                 font_size_px: 75,
+                category_color_theme_enabled: true,
             },
         );
         assert!(invalid_font.is_err());

@@ -10,7 +10,10 @@
 
 import { create } from "zustand";
 import { extractErrorMessage, tauriClient } from "../ipc/tauriClient";
-import { applyThemeVariables } from "../theme/applyThemeVariables";
+import {
+  type ActiveThemeContext,
+  applyThemeVariables,
+} from "../theme/applyThemeVariables";
 import {
   DEFAULT_THEME_PRESET,
   DEFAULT_THEME_SETTINGS,
@@ -21,14 +24,20 @@ import type {
   UpdateThemeSettingsInput,
 } from "../types/appearance";
 
+export type StudioTargetScope = "project" | "global";
+
 interface ThemeStoreState {
   presets: ThemePreset[];
   settings: ThemeSettings;
+  activeContext: ActiveThemeContext;
   isStudioOpen: boolean;
+  studioScope: StudioTargetScope;
   themeError: string | null;
 
   initializeTheme: () => Promise<void>;
-  openThemeStudio: () => void;
+  syncActiveContext: (context: ActiveThemeContext) => void;
+  openThemeStudio: (preferredScope?: StudioTargetScope) => void;
+  setStudioScope: (scope: StudioTargetScope) => void;
   closeThemeStudio: () => void;
   updateThemeSettings: (input: UpdateThemeSettingsInput) => Promise<void>;
 }
@@ -36,14 +45,20 @@ interface ThemeStoreState {
 export const useThemeStore = create<ThemeStoreState>()((set, get) => ({
   presets: [DEFAULT_THEME_PRESET],
   settings: DEFAULT_THEME_SETTINGS,
+  activeContext: { project: null, categoryColorHex: null },
   isStudioOpen: false,
+  studioScope: "project",
   themeError: null,
 
   initializeTheme: async () => {
-    applyThemeVariables([DEFAULT_THEME_PRESET], DEFAULT_THEME_SETTINGS);
+    applyThemeVariables(
+      [DEFAULT_THEME_PRESET],
+      DEFAULT_THEME_SETTINGS,
+      get().activeContext,
+    );
     try {
       const bundle = await tauriClient.getThemeStudioBundle();
-      applyThemeVariables(bundle.presets, bundle.settings);
+      applyThemeVariables(bundle.presets, bundle.settings, get().activeContext);
       set({
         presets: bundle.presets,
         settings: bundle.settings,
@@ -54,13 +69,26 @@ export const useThemeStore = create<ThemeStoreState>()((set, get) => ({
     }
   },
 
-  openThemeStudio: () => set({ isStudioOpen: true, themeError: null }),
+  syncActiveContext: (context: ActiveThemeContext) => {
+    set({ activeContext: context });
+    applyThemeVariables(get().presets, get().settings, context);
+  },
+
+  openThemeStudio: (preferredScope?: StudioTargetScope) =>
+    set({
+      isStudioOpen: true,
+      studioScope: preferredScope === "global" ? "global" : "project",
+      themeError: null,
+    }),
+
+  setStudioScope: (scope: StudioTargetScope) => set({ studioScope: scope }),
+
   closeThemeStudio: () => set({ isStudioOpen: false }),
 
   updateThemeSettings: async (input: UpdateThemeSettingsInput) => {
     try {
       const saved = await tauriClient.updateThemeSettings(input);
-      applyThemeVariables(get().presets, saved);
+      applyThemeVariables(get().presets, saved, get().activeContext);
       set({ settings: saved, themeError: null });
     } catch (err) {
       set({ themeError: extractErrorMessage(err) });

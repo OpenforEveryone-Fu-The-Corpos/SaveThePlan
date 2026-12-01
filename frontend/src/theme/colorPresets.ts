@@ -157,16 +157,40 @@ export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   cornerStyle: "sharp",
   gradientMode: "subtle",
   fontSizePx: 15,
+  categoryColorThemeEnabled: true,
   updatedAt: 0,
 };
 
+/* Rich, clearly distinguishable badge swatches (sleek studio darks + vivid jewel accents) */
 export const PROJECT_BADGE_SWATCHES: string[] = [
   "#252830",
   "#1E293B",
-  "#1D352B",
-  "#382329",
-  "#2D2144",
-  "#362A17",
-  "#13313D",
-  "#3B1D36",
+  "#3B82F6",
+  "#6366F1",
+  "#8B5CF6",
+  "#EC4899",
+  "#F43F5E",
+  "#F97316",
+  "#E5B842",
+  "#10B981",
+  "#14B8A6",
+  "#06B6D4",
+  "#0F172A",
+  "#3F2756",
+];
+
+/* Category & Channel theme color palette */
+export const CATEGORY_THEME_SWATCHES: { id: string; label: string; hex: string }[] = [
+  { id: "amber", label: "Gold", hex: "#E5B842" },
+  { id: "emerald", label: "Emerald", hex: "#10B981" },
+  { id: "teal", label: "Teal", hex: "#14B8A6" },
+  { id: "cyan", label: "Cyan", hex: "#06B6D4" },
+  { id: "sky", label: "Sky", hex: "#38BDF8" },
+  { id: "blue", label: "Cobalt", hex: "#3B82F6" },
+  { id: "indigo", label: "Indigo", hex: "#6366F1" },
+  { id: "violet", label: "Violet", hex: "#8B5CF6" },
+  { id: "pink", label: "Orchid", hex: "#EC4899" },
+  { id: "rose", label: "Crimson", hex: "#F43F5E" },
+  { id: "orange", label: "Copper", hex: "#F97316" },
+  { id: "slate", label: "Slate", hex: "#94A3B8" },
 ];

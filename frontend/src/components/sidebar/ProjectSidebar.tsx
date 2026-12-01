@@ -13,12 +13,15 @@ import {
   type ContextMenuEntry,
   useContextMenuStore,
 } from "../../stores/useContextMenuStore";
+import { useDeleteConfirmStore } from "../../stores/useDeleteConfirmStore";
 import {
   type PointerDropTarget,
   startPointerDragSession,
   useDragStore,
 } from "../../stores/useDragStore";
 import { useProjectStore } from "../../stores/useProjectStore";
+import { useThemeStore } from "../../stores/useThemeStore";
+import { hexToRgba } from "../../theme/applyThemeVariables";
 import type {
   Category,
   CategoryGroup,
@@ -32,7 +35,9 @@ import {
   KanbanIcon,
   MoreHorizontalIcon,
   OverviewIcon,
+  PaletteIcon,
   PlusIcon,
+  StarHighlightIcon,
 } from "../icons/LocalIcons";
 import { DismissibleError } from "../shell/DismissibleError";
 
@@ -62,6 +67,11 @@ export const ProjectSidebar: React.FC = () => {
   const toggleCategoryGroupCollapsed = useProjectStore(
     (s) => s.toggleCategoryGroupCollapsed,
   );
+  const toggleCategoryHighlighted = useProjectStore(
+    (s) => s.toggleCategoryHighlighted,
+  );
+  const setCategoryColor = useProjectStore((s) => s.setCategoryColor);
+  const setCategoryGroupColor = useProjectStore((s) => s.setCategoryGroupColor);
   const reorderCategoryGroups = useProjectStore((s) => s.reorderCategoryGroups);
   const deleteCategory = useProjectStore((s) => s.deleteCategory);
   const deleteCategoryGroup = useProjectStore((s) => s.deleteCategoryGroup);
@@ -72,7 +82,9 @@ export const ProjectSidebar: React.FC = () => {
   const errorMessage = useProjectStore((s) => s.errorMessage);
   const clearError = useProjectStore((s) => s.clearError);
 
+  const openThemeStudio = useThemeStore((s) => s.openThemeStudio);
   const openContextMenu = useContextMenuStore((s) => s.openContextMenu);
+  const requestDeleteConfirm = useDeleteConfirmStore((s) => s.requestDeleteConfirm);
   const hoverTarget = useDragStore((s) => s.hoverTarget);
 
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
@@ -286,9 +298,14 @@ export const ProjectSidebar: React.FC = () => {
           },
         },
         {
+          id: "server_theme",
+          label: "Server Appearance & Theme",
+          separatorBefore: true,
+          onSelect: () => openThemeStudio("project"),
+        },
+        {
           id: "edit_proj",
           label: "Edit Project",
-          separatorBefore: true,
           onSelect: () => openEditProjectModal(activeProject),
         },
         {
@@ -304,7 +321,14 @@ export const ProjectSidebar: React.FC = () => {
           danger: true,
           separatorBefore: true,
           onSelect: () => {
-            void deleteProject(activeProject.id);
+            requestDeleteConfirm({
+              title: "Delete Server Project?",
+              targetName: activeProject.name,
+              description: `Permanently deletes "${activeProject.name}", all category groups, channels, stream entries, attachments, and Project Plan tasks from your Local Vault. This cannot be undone.`,
+              confirmLabel: "Delete Server",
+              severity: "critical",
+              onConfirm: () => deleteProject(activeProject.id),
+            });
           },
         },
       ],
@@ -349,16 +373,29 @@ export const ProjectSidebar: React.FC = () => {
       e.clientY,
       [
         {
-          id: "open_chan",
-          label: "Open Channel",
-          checked: stageMode === "category" && activeCategoryId === cat.id,
-          onSelect: () => selectCategory(cat.id),
+          id: "highlight_chan",
+          label: cat.isHighlighted ? "Remove Highlight" : "Highlight Channel",
+          checked: cat.isHighlighted,
+          onSelect: () => {
+            void toggleCategoryHighlighted(cat);
+          },
         },
         {
           id: "rename_chan",
-          label: "Rename or Edit Channel",
+          label: "Edit Channel & Color",
           onSelect: () => openEditCategoryModal(cat),
         },
+        ...(cat.colorHex
+          ? [
+              {
+                id: "clear_chan_color",
+                label: "Reset Channel Color",
+                onSelect: () => {
+                  void setCategoryColor(cat.id, null);
+                },
+              },
+            ]
+          : []),
         ...moveEntries,
         {
           id: "delete_chan",
@@ -366,7 +403,14 @@ export const ProjectSidebar: React.FC = () => {
           danger: true,
           separatorBefore: true,
           onSelect: () => {
-            void deleteCategory(cat.id);
+            requestDeleteConfirm({
+              title: "Delete Channel?",
+              targetName: `# ${cat.name}`,
+              description: `Permanently deletes #${cat.name} along with all stream entries and unreferenced local attachments inside it.`,
+              confirmLabel: "Delete Channel",
+              severity: "critical",
+              onConfirm: () => deleteCategory(cat.id),
+            });
           },
         },
       ],
@@ -398,16 +442,34 @@ export const ProjectSidebar: React.FC = () => {
         },
         {
           id: "rename_grp",
-          label: "Rename Category Group",
+          label: "Edit Group & Color",
           onSelect: () => openEditCategoryGroupModal(grp),
         },
+        ...(grp.colorHex
+          ? [
+              {
+                id: "clear_grp_color",
+                label: "Reset Group Color",
+                onSelect: () => {
+                  void setCategoryGroupColor(grp.id, null);
+                },
+              },
+            ]
+          : []),
         {
           id: "delete_grp",
           label: "Delete Group (Keep Channels)",
           danger: true,
           separatorBefore: true,
           onSelect: () => {
-            void deleteCategoryGroup(grp.id);
+            requestDeleteConfirm({
+              title: "Delete Category Group?",
+              targetName: grp.name,
+              description: `Deletes the "${grp.name}" group folder. Channels inside this group are kept safely and moved to Top Level (Ungrouped).`,
+              confirmLabel: "Delete Group",
+              severity: "critical",
+              onConfirm: () => deleteCategoryGroup(grp.id),
+            });
           },
         },
       ],
@@ -462,12 +524,26 @@ export const ProjectSidebar: React.FC = () => {
       hoverTarget.targetId === cat.id &&
       hoverTarget.edge === "after";
 
+    const parentGroupColor = cat.groupId
+      ? categoryGroups.find((g) => g.id === cat.groupId)?.colorHex ?? null
+      : null;
+    const effectiveChannelColor = cat.colorHex ?? parentGroupColor;
+
+    const channelTintStyle: React.CSSProperties | undefined = effectiveChannelColor
+      ? ({
+          "--channel-tint": effectiveChannelColor,
+          "--channel-tint-soft": hexToRgba(effectiveChannelColor, 0.14),
+          "--channel-tint-border": hexToRgba(effectiveChannelColor, 0.44),
+        } as React.CSSProperties)
+      : undefined;
+
     return (
       <div
         key={cat.id}
         data-drop-channel-id={cat.id}
         data-drop-channel-group-id={cat.groupId ?? ""}
-        className={`sidebar-category-row ${isSelected ? "is-active" : ""} ${isDropBefore ? "is-drop-before" : ""} ${isDropAfter ? "is-drop-after" : ""}`}
+        className={`sidebar-category-row ${isSelected ? "is-active" : ""} ${cat.isHighlighted ? "is-highlighted" : ""} ${isDropBefore ? "is-drop-before" : ""} ${isDropAfter ? "is-drop-after" : ""}`}
+        style={channelTintStyle}
         onPointerDown={(e) => {
           startPointerDragSession(
             e,
@@ -490,7 +566,16 @@ export const ProjectSidebar: React.FC = () => {
             overflow: "hidden",
           }}
         >
-          <span className="sidebar-category-symbol">#</span>
+          <span
+            className="sidebar-category-symbol"
+            style={
+              effectiveChannelColor
+                ? { color: effectiveChannelColor }
+                : undefined
+            }
+          >
+            #
+          </span>
           <span
             style={{
               whiteSpace: "nowrap",
@@ -503,19 +588,40 @@ export const ProjectSidebar: React.FC = () => {
         </div>
 
         <span
-          className="sidebar-row-hover-tools"
-          data-no-drag="true"
-          onClick={(e) => e.stopPropagation()}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "3px",
+            flexShrink: 0,
+          }}
         >
-          <button
-            type="button"
-            className="icon-action-btn"
-            style={{ width: "20px", height: "20px" }}
-            title="Channel Options"
-            onClick={(e) => handleChannelContextMenu(e, cat)}
+          {cat.isHighlighted && (
+            <span
+              className="sidebar-highlight-star"
+              title="Highlighted channel"
+              style={{
+                color: effectiveChannelColor ?? "var(--accent)",
+              }}
+            >
+              <StarHighlightIcon size={11} filled={true} />
+            </span>
+          )}
+
+          <span
+            className="sidebar-row-hover-tools"
+            data-no-drag="true"
+            onClick={(e) => e.stopPropagation()}
           >
-            <MoreHorizontalIcon size={13} />
-          </button>
+            <button
+              type="button"
+              className="icon-action-btn"
+              style={{ width: "20px", height: "20px" }}
+              title="Channel Options"
+              onClick={(e) => handleChannelContextMenu(e, cat)}
+            >
+              <MoreHorizontalIcon size={13} />
+            </button>
+          </span>
         </span>
       </div>
     );
@@ -539,21 +645,34 @@ export const ProjectSidebar: React.FC = () => {
       >
         <div style={{ minWidth: 0 }}>
           <div className="sidebar-project-name">{activeProject.name}</div>
-          <div className="sidebar-project-subtitle">Local Project</div>
+          <div className="sidebar-project-subtitle">
+            {activeProject.themePresetId ? "Custom Server Theme" : "Local Project"}
+          </div>
         </div>
 
-        <button
-          type="button"
-          className="icon-action-btn"
-          aria-label="Project Menu"
-          onClick={(e) => {
-            e.stopPropagation();
-            const rect = e.currentTarget.getBoundingClientRect();
-            openProjectHeaderMenu(rect.left, rect.bottom + 4);
-          }}
-        >
-          <MoreHorizontalIcon size={15} />
-        </button>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: "2px" }}>
+          <button
+            type="button"
+            className="icon-action-btn"
+            title="Server Appearance & Theme"
+            onClick={() => openThemeStudio("project")}
+          >
+            <PaletteIcon size={14} />
+          </button>
+
+          <button
+            type="button"
+            className="icon-action-btn"
+            aria-label="Project Menu"
+            onClick={(e) => {
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              openProjectHeaderMenu(rect.left, rect.bottom + 4);
+            }}
+          >
+            <MoreHorizontalIcon size={15} />
+          </button>
+        </div>
       </div>
 
       {errorBanner}
@@ -696,15 +815,27 @@ export const ProjectSidebar: React.FC = () => {
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
-                        gap: "4px",
+                        gap: "5px",
                         minWidth: 0,
                         overflow: "hidden",
+                        color: grp.colorHex ?? undefined,
                       }}
                     >
                       {grp.isCollapsed ? (
                         <ChevronRightIcon size={11} />
                       ) : (
                         <ChevronDownIcon size={11} />
+                      )}
+                      {grp.colorHex && (
+                        <span
+                          style={{
+                            width: "6px",
+                            height: "6px",
+                            borderRadius: "50%",
+                            backgroundColor: grp.colorHex,
+                            flexShrink: 0,
+                          }}
+                        />
                       )}
                       <span
                         style={{

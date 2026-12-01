@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useEffect, useMemo, useState } from "react";
+import { useProjectStore } from "../../stores/useProjectStore";
 import { useThemeStore } from "../../stores/useThemeStore";
 import {
   CUSTOM_ACCENT_SWATCHES,
@@ -58,29 +59,76 @@ const GRADIENT_OPTIONS: { id: GradientMode; label: string }[] = [
 
 export const ThemeStudioModal: React.FC = () => {
   const isOpen = useThemeStore((s) => s.isStudioOpen);
+  const studioScope = useThemeStore((s) => s.studioScope);
+  const setStudioScope = useThemeStore((s) => s.setStudioScope);
   const presets = useThemeStore((s) => s.presets);
   const settings = useThemeStore((s) => s.settings);
+  const activeContext = useThemeStore((s) => s.activeContext);
   const themeError = useThemeStore((s) => s.themeError);
   const closeThemeStudio = useThemeStore((s) => s.closeThemeStudio);
   const updateThemeSettings = useThemeStore((s) => s.updateThemeSettings);
 
+  const projects = useProjectStore((s) => s.projects);
+  const activeProjectId = useProjectStore((s) => s.activeProjectId);
+  const updateProjectTheme = useProjectStore((s) => s.updateProjectTheme);
+
+  const activeProject = useMemo(
+    () => projects.find((p) => p.id === activeProjectId) ?? null,
+    [projects, activeProjectId],
+  );
+
+  const effectiveScope = activeProject ? studioScope : "global";
+
+  const hasProjectCustomTheme = Boolean(
+    activeProject &&
+      (activeProject.themePresetId ||
+        activeProject.themeAccentHex ||
+        activeProject.themeCornerStyle ||
+        activeProject.themeGradientMode),
+  );
+
+  const displayedPresetId =
+    effectiveScope === "project" && activeProject?.themePresetId
+      ? activeProject.themePresetId
+      : settings.activePresetId;
+
+  const activePreset: ThemePreset = useMemo(
+    () =>
+      presets.find((p) => p.id === displayedPresetId) ??
+      presets[0] ??
+      DEFAULT_THEME_PRESET,
+    [presets, displayedPresetId],
+  );
+
+  const displayedCustomAccent =
+    effectiveScope === "project"
+      ? activeProject?.themeAccentHex ?? null
+      : settings.useCustomAccent
+        ? settings.customAccentHex
+        : null;
+
+  const displayedCornerStyle: CornerStyle =
+    effectiveScope === "project" && activeProject?.themeCornerStyle
+      ? activeProject.themeCornerStyle
+      : settings.cornerStyle;
+
+  const displayedGradientMode: GradientMode =
+    effectiveScope === "project" && activeProject?.themeGradientMode
+      ? activeProject.themeGradientMode
+      : settings.gradientMode;
+
+  const effectiveAccent = displayedCustomAccent ?? activePreset.accentHex;
+
   const [activeFilter, setActiveFilter] = useState<PresetFilterCategory>("all");
-  const [hexInput, setHexInput] = useState(settings.customAccentHex);
+  const [hexInput, setHexInput] = useState(effectiveAccent);
   const [fontSizeInput, setFontSizeInput] = useState(String(settings.fontSizePx));
   const [localHexError, setLocalHexError] = useState<string | null>(null);
 
   useEffect(() => {
-    setHexInput(settings.customAccentHex);
+    setHexInput(effectiveAccent);
     setFontSizeInput(String(settings.fontSizePx));
-  }, [settings.customAccentHex, settings.fontSizePx, isOpen]);
-
-  const activePreset: ThemePreset = useMemo(
-    () =>
-      presets.find((p) => p.id === settings.activePresetId) ??
-      presets[0] ??
-      DEFAULT_THEME_PRESET,
-    [presets, settings.activePresetId],
-  );
+    setLocalHexError(null);
+  }, [effectiveAccent, settings.fontSizePx, effectiveScope, isOpen]);
 
   const visiblePresets = useMemo(() => {
     if (activeFilter === "all") {
@@ -96,11 +144,7 @@ export const ThemeStudioModal: React.FC = () => {
     return null;
   }
 
-  const effectiveAccent = settings.useCustomAccent
-    ? settings.customAccentHex
-    : activePreset.accentHex;
-
-  const applyPartial = (patch: Partial<typeof settings>) => {
+  const applyGlobalPartial = (patch: Partial<typeof settings>) => {
     setLocalHexError(null);
     void updateThemeSettings({
       activePresetId: patch.activePresetId ?? settings.activePresetId,
@@ -111,11 +155,64 @@ export const ThemeStudioModal: React.FC = () => {
       cornerStyle: patch.cornerStyle ?? settings.cornerStyle,
       gradientMode: patch.gradientMode ?? settings.gradientMode,
       fontSizePx: patch.fontSizePx ?? settings.fontSizePx,
+      categoryColorThemeEnabled:
+        patch.categoryColorThemeEnabled ?? settings.categoryColorThemeEnabled,
+    });
+  };
+
+  const applyServerThemePatch = (patch: {
+    themePresetId?: string | null;
+    themeAccentHex?: string | null;
+    themeCornerStyle?: CornerStyle | null;
+    themeGradientMode?: GradientMode | null;
+  }) => {
+    if (!activeProject) {
+      return;
+    }
+    setLocalHexError(null);
+    void updateProjectTheme({
+      projectId: activeProject.id,
+      themePresetId:
+        patch.themePresetId !== undefined
+          ? patch.themePresetId
+          : activeProject.themePresetId,
+      themeAccentHex:
+        patch.themeAccentHex !== undefined
+          ? patch.themeAccentHex
+          : activeProject.themeAccentHex,
+      themeCornerStyle:
+        patch.themeCornerStyle !== undefined
+          ? patch.themeCornerStyle
+          : activeProject.themeCornerStyle,
+      themeGradientMode:
+        patch.themeGradientMode !== undefined
+          ? patch.themeGradientMode
+          : activeProject.themeGradientMode,
     });
   };
 
   const handleSelectPreset = (presetId: string) => {
-    applyPartial({ activePresetId: presetId });
+    if (effectiveScope === "project" && activeProject) {
+      applyServerThemePatch({ themePresetId: presetId });
+    } else {
+      applyGlobalPartial({ activePresetId: presetId });
+    }
+  };
+
+  const handleSelectCornerStyle = (cornerStyle: CornerStyle) => {
+    if (effectiveScope === "project" && activeProject) {
+      applyServerThemePatch({ themeCornerStyle: cornerStyle });
+    } else {
+      applyGlobalPartial({ cornerStyle });
+    }
+  };
+
+  const handleSelectGradientMode = (gradientMode: GradientMode) => {
+    if (effectiveScope === "project" && activeProject) {
+      applyServerThemePatch({ themeGradientMode: gradientMode });
+    } else {
+      applyGlobalPartial({ gradientMode });
+    }
   };
 
   const handleApplyCustomHex = () => {
@@ -127,17 +224,51 @@ export const ThemeStudioModal: React.FC = () => {
     }
     const upper = withHash.toUpperCase();
     setHexInput(upper);
-    applyPartial({
-      useCustomAccent: true,
-      customAccentHex: upper,
-    });
+    if (effectiveScope === "project" && activeProject) {
+      applyServerThemePatch({ themeAccentHex: upper });
+    } else {
+      applyGlobalPartial({
+        useCustomAccent: true,
+        customAccentHex: upper,
+      });
+    }
+  };
+
+  const handleSelectAccentSwatch = (swatchHex: string) => {
+    const upper = swatchHex.toUpperCase();
+    setHexInput(upper);
+    if (effectiveScope === "project" && activeProject) {
+      applyServerThemePatch({ themeAccentHex: upper });
+    } else {
+      applyGlobalPartial({
+        useCustomAccent: true,
+        customAccentHex: upper,
+      });
+    }
   };
 
   const handleResetPresetColor = () => {
     setHexInput(activePreset.accentHex);
-    applyPartial({
-      useCustomAccent: false,
-      customAccentHex: activePreset.accentHex,
+    if (effectiveScope === "project" && activeProject) {
+      applyServerThemePatch({ themeAccentHex: null });
+    } else {
+      applyGlobalPartial({
+        useCustomAccent: false,
+        customAccentHex: activePreset.accentHex,
+      });
+    }
+  };
+
+  const handleResetServerTheme = () => {
+    if (!activeProject) {
+      return;
+    }
+    void updateProjectTheme({
+      projectId: activeProject.id,
+      themePresetId: null,
+      themeAccentHex: null,
+      themeCornerStyle: null,
+      themeGradientMode: null,
     });
   };
 
@@ -150,7 +281,7 @@ export const ThemeStudioModal: React.FC = () => {
     const clamped = Math.min(72, Math.max(8, parsed));
     setFontSizeInput(String(clamped));
     if (clamped !== settings.fontSizePx) {
-      applyPartial({ fontSizePx: clamped });
+      applyGlobalPartial({ fontSizePx: clamped });
     }
   };
 
@@ -175,18 +306,55 @@ export const ThemeStudioModal: React.FC = () => {
           </button>
         </div>
 
-        <div className="modal-body" style={{ gap: "18px" }}>
-          <div className="studio-banner">
-            <div>
-              <div style={{ fontSize: "15px", fontWeight: 800, color: "var(--text-primary)" }}>
-                Your interface, local on this PC
+        <div className="modal-body" style={{ gap: "16px" }}>
+          {activeProject && (
+            <div className="studio-scope-bar">
+              <div className="studio-scope-tabs">
+                <button
+                  type="button"
+                  className={`studio-scope-tab ${effectiveScope === "project" ? "is-active" : ""}`}
+                  onClick={() => setStudioScope("project")}
+                >
+                  <span className="studio-scope-tab-title">
+                    Server: {activeProject.name}
+                  </span>
+                  <span className="studio-scope-tab-badge">
+                    {hasProjectCustomTheme ? "Custom Design" : "Inherits Global"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  className={`studio-scope-tab ${effectiveScope === "global" ? "is-active" : ""}`}
+                  onClick={() => setStudioScope("global")}
+                >
+                  <span className="studio-scope-tab-title">
+                    Global Default (All Servers)
+                  </span>
+                  <span className="studio-scope-tab-badge">Fallback</span>
+                </button>
               </div>
-              <div style={{ fontSize: "12.5px", color: "var(--text-muted)", marginTop: "2px" }}>
-                Choose palette, layout, and accent. Your projects remain unchanged
+
+              <div className="studio-scope-info">
+                <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+                  {effectiveScope === "project"
+                    ? `Palette, accent, corners, and surface gradients saved exclusively for "${activeProject.name}" — stays persistent every time you switch servers.`
+                    : "Applies to all servers that do not have their own dedicated Server Design override."}
+                </span>
+
+                {effectiveScope === "project" && hasProjectCustomTheme && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ height: "28px", fontSize: "11.5px", flexShrink: 0 }}
+                    onClick={handleResetServerTheme}
+                  >
+                    Reset Server to Global Theme
+                  </button>
+                )}
               </div>
             </div>
-            <span className="badge-green-local">100% local</span>
-          </div>
+          )}
 
           {(themeError || localHexError) && (
             <div className="form-error">{localHexError ?? themeError}</div>
@@ -194,19 +362,38 @@ export const ThemeStudioModal: React.FC = () => {
 
           <div className="schema-preview-card">
             <div className="schema-preview-topbar">
-              <span>SCHEMA PREVIEW</span>
-              <span
-                className="meta-badge"
-                style={{
-                  backgroundColor: "var(--accent-soft)",
-                  borderColor: "var(--accent-border)",
-                  color: "var(--accent)",
-                  letterSpacing: "normal",
-                }}
-              >
-                {activePreset.name}
-                {settings.useCustomAccent ? ` · Custom ${settings.customAccentHex}` : ""}
+              <span>
+                {effectiveScope === "project" && activeProject
+                  ? `SERVER PREVIEW · ${activeProject.name.toUpperCase()}`
+                  : "GLOBAL SCHEMA PREVIEW"}
               </span>
+              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                {settings.categoryColorThemeEnabled && activeContext.categoryColorHex && (
+                  <span
+                    className="meta-badge"
+                    style={{
+                      backgroundColor: "var(--accent-soft)",
+                      borderColor: "var(--accent-border)",
+                      color: "var(--accent)",
+                      letterSpacing: "normal",
+                    }}
+                  >
+                    Category Tint {activeContext.categoryColorHex}
+                  </span>
+                )}
+                <span
+                  className="meta-badge"
+                  style={{
+                    backgroundColor: "var(--accent-soft)",
+                    borderColor: "var(--accent-border)",
+                    color: "var(--accent)",
+                    letterSpacing: "normal",
+                  }}
+                >
+                  {activePreset.name}
+                  {displayedCustomAccent ? ` · Custom ${displayedCustomAccent}` : ""}
+                </span>
+              </div>
             </div>
 
             <div className="schema-preview-body">
@@ -247,7 +434,7 @@ export const ThemeStudioModal: React.FC = () => {
 
                 <div className="schema-preview-msg">
                   <div style={{ fontSize: "var(--content-font-size)" }}>
-                    All 20 local color palettes update instant CSS tokens on this machine.
+                    Each server can keep its own full palette, gradients, and corners while colored categories dynamically tint the view.
                   </div>
                 </div>
               </div>
@@ -264,7 +451,11 @@ export const ThemeStudioModal: React.FC = () => {
                 gap: "10px",
               }}
             >
-              <h3 style={{ fontSize: "13.5px", fontWeight: 700 }}>Color Presets</h3>
+              <h3 style={{ fontSize: "13.5px", fontWeight: 700 }}>
+                {effectiveScope === "project" && activeProject
+                  ? `Color Presets for ${activeProject.name}`
+                  : "Global Color Presets"}
+              </h3>
 
               <div className="segmented-tabs">
                 {FILTER_TABS.map((tab) => (
@@ -282,7 +473,7 @@ export const ThemeStudioModal: React.FC = () => {
 
             <div className="preset-studio-grid">
               {visiblePresets.map((preset) => {
-                const isSelected = preset.id === settings.activePresetId;
+                const isSelected = preset.id === displayedPresetId;
                 const meta = PRESET_STUDIO_METADATA[preset.id];
                 const dots = [
                   preset.bgRailHex,
@@ -407,18 +598,74 @@ export const ThemeStudioModal: React.FC = () => {
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            <h3 style={{ fontSize: "13.5px", fontWeight: 700 }}>Layout and Shape</h3>
+            <h3 style={{ fontSize: "13.5px", fontWeight: 700 }}>Layout, Shape & Category Themes</h3>
 
             <div className="layout-shape-grid">
               <div className="layout-shape-card">
-                <div className="form-label">Density</div>
+                <div className="form-label">
+                  Corners {effectiveScope === "project" ? "(This Server)" : "(Global)"}
+                </div>
+                <div className="segmented-tabs" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
+                  {CORNER_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`segmented-tab-btn ${displayedCornerStyle === opt.id ? "is-active" : ""}`}
+                      onClick={() => handleSelectCornerStyle(opt.id)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="layout-shape-card">
+                <div className="form-label">
+                  Surface Gradients {effectiveScope === "project" ? "(This Server)" : "(Global)"}
+                </div>
+                <div className="segmented-tabs" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
+                  {GRADIENT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`segmented-tab-btn ${displayedGradientMode === opt.id ? "is-active" : ""}`}
+                      onClick={() => handleSelectGradientMode(opt.id)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="layout-shape-card">
+                <div className="form-label">Category Color Themes (Global)</div>
+                <div className="segmented-tabs" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(2, 1fr)" }}>
+                  <button
+                    type="button"
+                    className={`segmented-tab-btn ${settings.categoryColorThemeEnabled ? "is-active" : ""}`}
+                    onClick={() => applyGlobalPartial({ categoryColorThemeEnabled: true })}
+                  >
+                    Enabled (Default)
+                  </button>
+                  <button
+                    type="button"
+                    className={`segmented-tab-btn ${!settings.categoryColorThemeEnabled ? "is-active" : ""}`}
+                    onClick={() => applyGlobalPartial({ categoryColorThemeEnabled: false })}
+                  >
+                    Off
+                  </button>
+                </div>
+              </div>
+
+              <div className="layout-shape-card">
+                <div className="form-label">Density (Global)</div>
                 <div className="segmented-tabs" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
                   {DENSITY_OPTIONS.map((opt) => (
                     <button
                       key={opt.id}
                       type="button"
                       className={`segmented-tab-btn ${settings.uiDensity === opt.id ? "is-active" : ""}`}
-                      onClick={() => applyPartial({ uiDensity: opt.id })}
+                      onClick={() => applyGlobalPartial({ uiDensity: opt.id })}
                     >
                       {opt.label}
                     </button>
@@ -427,14 +674,14 @@ export const ThemeStudioModal: React.FC = () => {
               </div>
 
               <div className="layout-shape-card">
-                <div className="form-label">Navigation</div>
+                <div className="form-label">Navigation (Global)</div>
                 <div className="segmented-tabs" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
                   {SIDEBAR_OPTIONS.map((opt) => (
                     <button
                       key={opt.id}
                       type="button"
                       className={`segmented-tab-btn ${settings.sidebarWidth === opt.id ? "is-active" : ""}`}
-                      onClick={() => applyPartial({ sidebarWidth: opt.id })}
+                      onClick={() => applyGlobalPartial({ sidebarWidth: opt.id })}
                     >
                       {opt.label}
                     </button>
@@ -443,39 +690,7 @@ export const ThemeStudioModal: React.FC = () => {
               </div>
 
               <div className="layout-shape-card">
-                <div className="form-label">Corners</div>
-                <div className="segmented-tabs" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
-                  {CORNER_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={`segmented-tab-btn ${settings.cornerStyle === opt.id ? "is-active" : ""}`}
-                      onClick={() => applyPartial({ cornerStyle: opt.id })}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="layout-shape-card">
-                <div className="form-label">Surface Gradients</div>
-                <div className="segmented-tabs" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
-                  {GRADIENT_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={`segmented-tab-btn ${settings.gradientMode === opt.id ? "is-active" : ""}`}
-                      onClick={() => applyPartial({ gradientMode: opt.id })}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="layout-shape-card">
-                <div className="form-label">Text Size (8 to 72 px)</div>
+                <div className="form-label">Text Size (8 to 72 px · Global)</div>
                 <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                   <input
                     type="number"
@@ -489,7 +704,7 @@ export const ThemeStudioModal: React.FC = () => {
                       setFontSizeInput(v);
                       const n = Number.parseInt(v, 10);
                       if (!Number.isNaN(n) && n >= 8 && n <= 72) {
-                        applyPartial({ fontSizePx: n });
+                        applyGlobalPartial({ fontSizePx: n });
                       }
                     }}
                     onBlur={(e) => commitFontSize(e.target.value)}
@@ -508,14 +723,18 @@ export const ThemeStudioModal: React.FC = () => {
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            <h3 style={{ fontSize: "13.5px", fontWeight: 700 }}>Custom Accent</h3>
+            <h3 style={{ fontSize: "13.5px", fontWeight: 700 }}>
+              {effectiveScope === "project" && activeProject
+                ? `Custom Accent for ${activeProject.name}`
+                : "Global Custom Accent"}
+            </h3>
 
             <div className="accent-custom-bar">
               <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px" }}>
                 {CUSTOM_ACCENT_SWATCHES.map((swatchHex) => {
                   const isCurrentSwatch =
-                    settings.useCustomAccent &&
-                    settings.customAccentHex.toUpperCase() === swatchHex.toUpperCase();
+                    Boolean(displayedCustomAccent) &&
+                    displayedCustomAccent?.toUpperCase() === swatchHex.toUpperCase();
                   return (
                     <button
                       key={swatchHex}
@@ -523,13 +742,7 @@ export const ThemeStudioModal: React.FC = () => {
                       className={`accent-swatch-btn ${isCurrentSwatch ? "is-active" : ""}`}
                       style={{ backgroundColor: swatchHex }}
                       title={`Select ${swatchHex}`}
-                      onClick={() => {
-                        setHexInput(swatchHex);
-                        applyPartial({
-                          useCustomAccent: true,
-                          customAccentHex: swatchHex,
-                        });
-                      }}
+                      onClick={() => handleSelectAccentSwatch(swatchHex)}
                     />
                   );
                 })}

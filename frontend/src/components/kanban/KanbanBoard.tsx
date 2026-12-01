@@ -11,6 +11,7 @@
 import React, { useEffect, useState } from "react";
 import { extractErrorMessage } from "../../ipc/tauriClient";
 import { useContextMenuStore } from "../../stores/useContextMenuStore";
+import { useDeleteConfirmStore } from "../../stores/useDeleteConfirmStore";
 import type { PointerDropTarget } from "../../stores/useDragStore";
 import { useKanbanStore } from "../../stores/useKanbanStore";
 import { useProjectStore } from "../../stores/useProjectStore";
@@ -52,6 +53,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const clearKanbanError = useKanbanStore((s) => s.clearKanbanError);
 
   const openContextMenu = useContextMenuStore((s) => s.openContextMenu);
+  const requestDeleteConfirm = useDeleteConfirmStore((s) => s.requestDeleteConfirm);
 
   const [addingColumn, setAddingColumn] = useState(false);
   const [newColumnName, setNewColumnName] = useState("");
@@ -422,14 +424,30 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               onShiftColumnLeft={() => handleShiftColumn(col.id, -1)}
               onShiftColumnRight={() => handleShiftColumn(col.id, 1)}
               onDeleteColumn={() => {
-                void deleteColumn(activeProjectId, col.id, null);
+                requestDeleteConfirm({
+                  title: "Delete Project Plan Column?",
+                  targetName: col.name,
+                  description: `Deletes the "${col.name}" column. All ${colTasks.length} ${colTasks.length === 1 ? "task" : "tasks"} currently inside it will be moved safely to another column.`,
+                  confirmLabel: "Delete Column",
+                  severity: "standard",
+                  onConfirm: () => deleteColumn(activeProjectId, col.id, null),
+                });
               }}
               onCommitColumnDrop={commitColumnPointerDrop}
               onCommitTaskDrop={commitTaskPointerDrop}
               onEditTask={openEditTaskModal}
               onChangeTaskPriority={handleChangeTaskPriority}
               onDeleteTask={(taskId) => {
-                void deleteTask(activeProjectId, taskId);
+                const targetTask = tasks.find((t) => t.id === taskId);
+                requestDeleteConfirm({
+                  title: "Delete Project Plan Task?",
+                  targetName: targetTask?.title ?? "Kanban Task",
+                  description:
+                    "Permanently removes this task from your Project Plan and deletes its JSON file inside your Local Vault.",
+                  confirmLabel: "Delete Task",
+                  severity: "standard",
+                  onConfirm: () => deleteTask(activeProjectId, taskId),
+                });
               }}
               onMoveTask={(taskId, nextColId, pos) => {
                 void moveTask(taskId, nextColId, pos);

@@ -10,6 +10,8 @@
 
 /* Workspace hierarchy TypeScript interfaces matching Rust camelCase serialization */
 
+import type { CornerStyle, GradientMode } from "./appearance";
+
 export type WorkspaceStageMode = "kanban" | "overview" | "category";
 
 export interface Project {
@@ -19,6 +21,10 @@ export interface Project {
   initials: string;
   iconImagePath: string | null;
   iconBgHex: string;
+  themePresetId: string | null;
+  themeAccentHex: string | null;
+  themeCornerStyle: CornerStyle | null;
+  themeGradientMode: GradientMode | null;
   overviewMarkdown: string;
   vaultFolderPath: string;
   sortOrder: number;
@@ -29,8 +35,13 @@ export interface Project {
 
 export interface NewProjectInput {
   name: string;
+  initials?: string | null;
   iconImageSourcePath: string | null;
   iconBgHex: string | null;
+  themePresetId?: string | null;
+  themeAccentHex?: string | null;
+  themeCornerStyle?: CornerStyle | null;
+  themeGradientMode?: GradientMode | null;
   overviewMarkdown: string | null;
 }
 
@@ -41,9 +52,22 @@ export interface UpdateProjectInput {
   iconImageSourcePath: string | null;
   clearCustomIcon: boolean;
   iconBgHex: string;
+  themePresetId?: string | null;
+  themeAccentHex?: string | null;
+  themeCornerStyle?: CornerStyle | null;
+  themeGradientMode?: GradientMode | null;
+  updateThemeFields?: boolean;
   overviewMarkdown: string;
   sortOrder: number;
   isArchived: boolean;
+}
+
+export interface UpdateProjectThemeInput {
+  projectId: string;
+  themePresetId: string | null;
+  themeAccentHex: string | null;
+  themeCornerStyle: CornerStyle | null;
+  themeGradientMode: GradientMode | null;
 }
 
 export interface CategoryGroup {
@@ -51,6 +75,7 @@ export interface CategoryGroup {
   projectId: string;
   name: string;
   nameNormalized: string;
+  colorHex: string | null;
   sortOrder: number;
   isCollapsed: boolean;
   createdAt: number;
@@ -60,11 +85,14 @@ export interface CategoryGroup {
 export interface NewCategoryGroupInput {
   projectId: string;
   name: string;
+  colorHex?: string | null;
 }
 
 export interface UpdateCategoryGroupInput {
   id: string;
   name: string;
+  colorHex?: string | null;
+  clearColor?: boolean;
   isCollapsed: boolean;
   sortOrder: number;
 }
@@ -84,6 +112,8 @@ export interface Category {
   slug: string;
   channelSymbol: string;
   description: string;
+  colorHex: string | null;
+  isHighlighted: boolean;
   vaultFolderPath: string;
   sortOrder: number;
   isArchived: boolean;
@@ -97,6 +127,8 @@ export interface NewCategoryInput {
   groupId?: string | null;
   channelSymbol?: string | null;
   description?: string | null;
+  colorHex?: string | null;
+  isHighlighted?: boolean;
 }
 
 export interface UpdateCategoryInput {
@@ -105,6 +137,9 @@ export interface UpdateCategoryInput {
   groupId?: string | null;
   channelSymbol?: string | null;
   description?: string | null;
+  colorHex?: string | null;
+  clearColor?: boolean;
+  isHighlighted?: boolean;
   sortOrder: number;
   isArchived: boolean;
 }

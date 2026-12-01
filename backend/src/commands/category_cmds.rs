@@ -92,6 +92,32 @@ pub fn set_category_group_collapsed_cmd(
 }
 
 #[tauri::command]
+pub fn set_category_group_color_cmd(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    group_id: String,
+    color_hex: Option<String>,
+) -> Result<CategoryGroup, AppError> {
+    state.ensure_unlocked()?;
+    let updated = {
+        let mut session = state.lock_session();
+        categories_repo::set_category_group_color(
+            &mut session.db,
+            &group_id,
+            color_hex.as_deref(),
+        )?
+    };
+    emit_workspace_sync(
+        &app,
+        WorkspaceSyncScope::Categories,
+        Some(updated.project_id.clone()),
+        None,
+    );
+    emit_workspace_sync(&app, WorkspaceSyncScope::Theme, Some(updated.project_id.clone()), None);
+    Ok(updated)
+}
+
+#[tauri::command]
 pub fn reorder_category_groups_cmd(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -182,6 +208,50 @@ pub fn update_category_cmd(
         Some(updated.project_id.clone()),
         Some(updated.id.clone()),
     );
+    emit_workspace_sync(&app, WorkspaceSyncScope::Theme, Some(updated.project_id.clone()), Some(updated.id.clone()));
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn set_category_highlighted_cmd(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    category_id: String,
+    is_highlighted: bool,
+) -> Result<Category, AppError> {
+    state.ensure_unlocked()?;
+    let updated = {
+        let mut session = state.lock_session();
+        categories_repo::set_category_highlighted(&mut session.db, &category_id, is_highlighted)?
+    };
+    emit_workspace_sync(
+        &app,
+        WorkspaceSyncScope::Categories,
+        Some(updated.project_id.clone()),
+        Some(updated.id.clone()),
+    );
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn set_category_color_cmd(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    category_id: String,
+    color_hex: Option<String>,
+) -> Result<Category, AppError> {
+    state.ensure_unlocked()?;
+    let updated = {
+        let mut session = state.lock_session();
+        categories_repo::set_category_color(&mut session.db, &category_id, color_hex.as_deref())?
+    };
+    emit_workspace_sync(
+        &app,
+        WorkspaceSyncScope::Categories,
+        Some(updated.project_id.clone()),
+        Some(updated.id.clone()),
+    );
+    emit_workspace_sync(&app, WorkspaceSyncScope::Theme, Some(updated.project_id.clone()), Some(updated.id.clone()));
     Ok(updated)
 }
 

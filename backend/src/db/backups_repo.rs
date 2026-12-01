@@ -192,6 +192,16 @@ pub fn mark_backup_target_status(
     Ok(())
 }
 
+pub fn reset_stale_running_backup_targets(conn: &Connection) -> Result<(), AppError> {
+    conn.execute(
+        "UPDATE backup_targets
+         SET last_status = 'idle', last_error = ''
+         WHERE last_status = 'running'",
+        [],
+    )?;
+    Ok(())
+}
+
 pub fn get_target_file_hashes(
     conn: &Connection,
     target_id: &str,

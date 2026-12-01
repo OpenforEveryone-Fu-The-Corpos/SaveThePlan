@@ -16,14 +16,19 @@ use crate::domain::models::{WorkspaceSyncEvent, WorkspaceSyncScope};
 use crate::error::AppError;
 use crate::instance_guard::{
     append_startup_diagnostic_log, cleanup_stale_session_webview_dirs,
-    resolve_fallback_webview_data_dir, resolve_preferred_webview_data_dir,
+    remove_instance_lock_for_current_process, resolve_fallback_webview_data_dir,
+    resolve_preferred_webview_data_dir,
 };
 use crate::state::AppState;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+static EXIT_WATCHDOG_STARTED: AtomicBool = AtomicBool::new(false);
+const EXIT_WATCHDOG_TIMEOUT: Duration = Duration::from_millis(1_200);
 
 pub const MAIN_WINDOW_LABEL: &str = "main";
 pub const PROJECT_PLAN_WINDOW_LABEL: &str = "project_plan";
@@ -85,6 +90,54 @@ pub fn focus_main_window(app: &AppHandle) {
         let _ = main_win.show();
         let _ = main_win.set_focus();
     }
+}
+
+/// Initiates a deterministic, non-blocking full application exit. Hides open windows immediately
+/// for instant visual feedback, arms a failsafe watchdog thread against hung drivers or WebView2
+/// COM teardown stalls, and requests event loop termination so `RunEvent::Exit` flushes SQLite WAL.
+pub fn begin_application_exit(app: &AppHandle, state: &AppState) {
+    state.mark_shutting_down();
+
+    if !EXIT_WATCHDOG_STARTED.swap(true, Ordering::SeqCst) {
+        let watchdog_state = state.clone();
+        let _ = thread::Builder::new()
+            .name("savetheplan_exit_watchdog".to_string())
+            .spawn(move || {
+                thread::sleep(EXIT_WATCHDOG_TIMEOUT);
+                watchdog_state.shutdown_cleanly();
+                remove_instance_lock_for_current_process(watchdog_state.app_config_dir());
+                std::process::exit(0);
+            });
+    }
+
+    if let Some(plan_win) = app.get_webview_window(PROJECT_PLAN_WINDOW_LABEL) {
+        let _ = plan_win.hide();
+        let _ = plan_win.destroy();
+    }
+    if let Some(main_win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+        let _ = main_win.hide();
+    }
+
+    app.exit(0);
+}
+
+#[tauri::command]
+pub async fn close_window_cmd(
+    window: WebviewWindow,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    if window.label() == PROJECT_PLAN_WINDOW_LABEL {
+        let _ = window.hide();
+        let _ = window.destroy();
+        return Ok(());
+    }
+
+    let state_cloned = state.inner().clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        begin_application_exit(&app, &state_cloned);
+    });
+    Ok(())
 }
 
 fn try_build_webview_window(
@@ -195,11 +248,31 @@ pub fn create_main_window(
 }
 
 #[tauri::command]
-pub fn open_project_plan_window_cmd(
+pub async fn open_project_plan_window_cmd(
     app: AppHandle,
     state: State<'_, AppState>,
     project_id: Option<String>,
 ) -> Result<(), AppError> {
+    state.ensure_unlocked()?;
+    let state_cloned = state.inner().clone();
+
+    /* Creating or focusing a WebView2 window on Windows must run off the main UI IPC thread
+    to avoid deadlocking WebView2's synchronous WebMessageReceived callback */
+    tauri::async_runtime::spawn_blocking(move || {
+        open_or_focus_project_plan_window(&app, &state_cloned, project_id)
+    })
+    .await
+    .map_err(|err| AppError::Storage(format!("Project Plan window worker failed: {err}")))?
+}
+
+pub fn open_or_focus_project_plan_window(
+    app: &AppHandle,
+    state: &AppState,
+    project_id: Option<String>,
+) -> Result<(), AppError> {
+    if state.is_shutting_down() {
+        return Ok(());
+    }
     state.ensure_unlocked()?;
 
     let clean_project_id = project_id
@@ -207,10 +280,13 @@ pub fn open_project_plan_window_cmd(
         .filter(|s| !s.is_empty());
 
     if let Some(existing) = app.get_webview_window(PROJECT_PLAN_WINDOW_LABEL) {
+        if state.is_shutting_down() {
+            return Ok(());
+        }
         let _ = existing.unminimize();
         let _ = existing.show();
         let _ = existing.set_focus();
-        let _ = security_cmds::apply_saved_window_protection(&existing, &state);
+        let _ = security_cmds::apply_saved_window_protection(&existing, state);
         let _ = app.emit(FOCUS_PROJECT_PLAN_EVENT_NAME, clean_project_id);
         return Ok(());
     }
@@ -225,7 +301,7 @@ pub fn open_project_plan_window_cmd(
         .unwrap_or_else(|| resolve_preferred_webview_data_dir("Default"));
 
     let created_window = try_build_webview_window(
-        &app,
+        app,
         PROJECT_PLAN_WINDOW_LABEL,
         &relative_url,
         "SaveThePlan · Project Plan",
@@ -235,7 +311,13 @@ pub fn open_project_plan_window_cmd(
     )
     .map_err(|err| AppError::Storage(format!("Unable to open dedicated Project Plan window: {err}")))?;
 
-    let _ = security_cmds::apply_saved_window_protection(&created_window, &state);
+    if state.is_shutting_down() {
+        let _ = created_window.hide();
+        let _ = created_window.destroy();
+        return Ok(());
+    }
+
+    let _ = security_cmds::apply_saved_window_protection(&created_window, state);
     let _ = created_window.show();
     let _ = created_window.set_focus();
 

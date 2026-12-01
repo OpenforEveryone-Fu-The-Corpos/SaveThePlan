@@ -422,9 +422,7 @@ mod tests {
             &vault_root,
             &NewProjectInput {
                 name: "Target Lists".to_string(),
-                icon_image_source_path: None,
-                icon_bg_hex: None,
-                overview_markdown: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -437,6 +435,7 @@ mod tests {
         let group = NewCategoryGroupInput {
             project_id: project.id.clone(),
             name: "Ops".to_string(),
+            ..Default::default()
         };
         create_category_group(&mut conn, &group).unwrap();
         let listed = category_groups_write_targets(project_dir);
@@ -447,9 +446,7 @@ mod tests {
             &NewCategoryInput {
                 project_id: project.id.clone(),
                 name: "notes".to_string(),
-                group_id: None,
-                channel_symbol: None,
-                description: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -511,18 +508,14 @@ mod tests {
         let mut conn = open_database(&vault_root.join("index").join("savetheplan.db")).unwrap();
         let new_project = |name: &str| NewProjectInput {
             name: name.to_string(),
-            icon_image_source_path: None,
-            icon_bg_hex: None,
-            overview_markdown: None,
+            ..Default::default()
         };
         let project = create_project(&mut conn, &vault_root, &new_project("Dangling")).unwrap();
         let bare = create_project(&mut conn, &vault_root, &new_project("Bare")).unwrap();
         let new_channel = |project_id: &str| NewCategoryInput {
             project_id: project_id.to_string(),
             name: "notes".to_string(),
-            group_id: None,
-            channel_symbol: None,
-            description: None,
+            ..Default::default()
         };
         let channel = create_category(&mut conn, &new_channel(&project.id)).unwrap();
         let links = [
@@ -592,11 +585,7 @@ mod tests {
         let rename = UpdateCategoryInput {
             id: channel.id.clone(),
             name: "renamed".to_string(),
-            group_id: None,
-            channel_symbol: None,
-            description: None,
-            sort_order: 0,
-            is_archived: false,
+            ..Default::default()
         };
         update_category(&mut conn, &rename).unwrap();
         set_project_archived(&mut conn, &project.id, true).unwrap();
@@ -625,9 +614,7 @@ mod tests {
             &vault_root,
             &NewProjectInput {
                 name: "Blocked".to_string(),
-                icon_image_source_path: None,
-                icon_bg_hex: None,
-                overview_markdown: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -636,9 +623,7 @@ mod tests {
             &NewCategoryInput {
                 project_id: project.id.clone(),
                 name: "notes".to_string(),
-                group_id: None,
-                channel_symbol: None,
-                description: None,
+                ..Default::default()
             },
         )
         .unwrap();

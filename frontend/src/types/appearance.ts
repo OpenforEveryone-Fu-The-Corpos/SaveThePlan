@@ -47,6 +47,7 @@ export interface ThemeSettings {
   cornerStyle: CornerStyle;
   gradientMode: GradientMode;
   fontSizePx: number;
+  categoryColorThemeEnabled: boolean;
   updatedAt: number;
 }
 
@@ -59,6 +60,7 @@ export interface UpdateThemeSettingsInput {
   cornerStyle: CornerStyle;
   gradientMode: GradientMode;
   fontSizePx: number;
+  categoryColorThemeEnabled: boolean;
 }
 
 export interface ThemeStudioBundle {

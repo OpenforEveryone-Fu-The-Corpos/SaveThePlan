@@ -45,6 +45,10 @@ pub struct Project {
     pub initials: String,
     pub icon_image_path: Option<String>,
     pub icon_bg_hex: String,
+    pub theme_preset_id: Option<String>,
+    pub theme_accent_hex: Option<String>,
+    pub theme_corner_style: Option<CornerStyle>,
+    pub theme_gradient_mode: Option<GradientMode>,
     pub overview_markdown: String,
     pub vault_folder_path: String,
     pub sort_order: i64,
@@ -53,16 +57,29 @@ pub struct Project {
     pub updated_at: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewProjectInput {
     pub name: String,
+    #[serde(default)]
+    pub initials: Option<String>,
+    #[serde(default)]
     pub icon_image_source_path: Option<String>,
+    #[serde(default)]
     pub icon_bg_hex: Option<String>,
+    #[serde(default)]
+    pub theme_preset_id: Option<String>,
+    #[serde(default)]
+    pub theme_accent_hex: Option<String>,
+    #[serde(default)]
+    pub theme_corner_style: Option<CornerStyle>,
+    #[serde(default)]
+    pub theme_gradient_mode: Option<GradientMode>,
+    #[serde(default)]
     pub overview_markdown: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateProjectInput {
     pub id: String,
@@ -71,9 +88,33 @@ pub struct UpdateProjectInput {
     pub icon_image_source_path: Option<String>,
     pub clear_custom_icon: bool,
     pub icon_bg_hex: String,
+    #[serde(default)]
+    pub theme_preset_id: Option<String>,
+    #[serde(default)]
+    pub theme_accent_hex: Option<String>,
+    #[serde(default)]
+    pub theme_corner_style: Option<CornerStyle>,
+    #[serde(default)]
+    pub theme_gradient_mode: Option<GradientMode>,
+    #[serde(default)]
+    pub update_theme_fields: bool,
     pub overview_markdown: String,
     pub sort_order: i64,
     pub is_archived: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProjectThemeInput {
+    pub project_id: String,
+    #[serde(default)]
+    pub theme_preset_id: Option<String>,
+    #[serde(default)]
+    pub theme_accent_hex: Option<String>,
+    #[serde(default)]
+    pub theme_corner_style: Option<CornerStyle>,
+    #[serde(default)]
+    pub theme_gradient_mode: Option<GradientMode>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -83,24 +124,31 @@ pub struct CategoryGroup {
     pub project_id: String,
     pub name: String,
     pub name_normalized: String,
+    pub color_hex: Option<String>,
     pub sort_order: i64,
     pub is_collapsed: bool,
     pub created_at: i64,
     pub updated_at: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewCategoryGroupInput {
     pub project_id: String,
     pub name: String,
+    #[serde(default)]
+    pub color_hex: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateCategoryGroupInput {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub color_hex: Option<String>,
+    #[serde(default)]
+    pub clear_color: bool,
     pub is_collapsed: bool,
     pub sort_order: i64,
 }
@@ -124,6 +172,8 @@ pub struct Category {
     pub slug: String,
     pub channel_symbol: String,
     pub description: String,
+    pub color_hex: Option<String>,
+    pub is_highlighted: bool,
     pub vault_folder_path: String,
     pub sort_order: i64,
     pub is_archived: bool,
@@ -131,7 +181,7 @@ pub struct Category {
     pub updated_at: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewCategoryInput {
     pub project_id: String,
@@ -142,9 +192,13 @@ pub struct NewCategoryInput {
     pub channel_symbol: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
+    #[serde(default)]
+    pub color_hex: Option<String>,
+    #[serde(default)]
+    pub is_highlighted: Option<bool>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateCategoryInput {
     pub id: String,
@@ -155,6 +209,12 @@ pub struct UpdateCategoryInput {
     pub channel_symbol: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
+    #[serde(default)]
+    pub color_hex: Option<String>,
+    #[serde(default)]
+    pub clear_color: bool,
+    #[serde(default)]
+    pub is_highlighted: Option<bool>,
     pub sort_order: i64,
     pub is_archived: bool,
 }
@@ -628,6 +688,10 @@ pub struct ThemePreset {
     pub danger_hex: String,
 }
 
+fn default_category_color_theme_enabled() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemeSettings {
@@ -639,6 +703,7 @@ pub struct ThemeSettings {
     pub corner_style: CornerStyle,
     pub gradient_mode: GradientMode,
     pub font_size_px: i64,
+    pub category_color_theme_enabled: bool,
     pub updated_at: i64,
 }
 
@@ -654,6 +719,8 @@ pub struct UpdateThemeSettingsInput {
     #[serde(default)]
     pub gradient_mode: GradientMode,
     pub font_size_px: i64,
+    #[serde(default = "default_category_color_theme_enabled")]
+    pub category_color_theme_enabled: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

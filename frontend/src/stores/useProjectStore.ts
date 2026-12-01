@@ -21,6 +21,7 @@ import type {
   UpdateCategoryGroupInput,
   UpdateCategoryInput,
   UpdateProjectInput,
+  UpdateProjectThemeInput,
   VaultStatusInfo,
   WorkspaceStageMode,
 } from "../types/workspace";
@@ -58,8 +59,12 @@ interface ProjectStoreState {
   openCreateProjectModal: () => void;
   openEditProjectModal: (project: Project) => void;
   closeProjectModal: () => void;
-  createProject: (input: NewProjectInput) => Promise<Project>;
+  createProject: (
+    input: NewProjectInput,
+    createStarterChannel?: boolean,
+  ) => Promise<Project>;
   updateProject: (input: UpdateProjectInput) => Promise<Project>;
+  updateProjectTheme: (input: UpdateProjectThemeInput) => Promise<Project>;
   saveProjectOverview: (projectId: string, overviewMarkdown: string) => Promise<Project>;
   reorderProjects: (orderedIds: string[]) => Promise<void>;
   archiveProject: (projectId: string) => Promise<void>;
@@ -73,6 +78,8 @@ interface ProjectStoreState {
 
   createCategory: (input: NewCategoryInput) => Promise<Category>;
   updateCategory: (input: UpdateCategoryInput) => Promise<Category>;
+  toggleCategoryHighlighted: (category: Category) => Promise<void>;
+  setCategoryColor: (categoryId: string, colorHex: string | null) => Promise<void>;
   deleteCategory: (categoryId: string) => Promise<void>;
   moveAndReorderCategories: (
     projectId: string,
@@ -81,6 +88,7 @@ interface ProjectStoreState {
 
   createCategoryGroup: (input: NewCategoryGroupInput) => Promise<CategoryGroup>;
   updateCategoryGroup: (input: UpdateCategoryGroupInput) => Promise<CategoryGroup>;
+  setCategoryGroupColor: (groupId: string, colorHex: string | null) => Promise<void>;
   toggleCategoryGroupCollapsed: (group: CategoryGroup) => Promise<void>;
   reorderCategoryGroups: (projectId: string, orderedGroupIds: string[]) => Promise<void>;
   deleteCategoryGroup: (groupId: string) => Promise<void>;
@@ -263,20 +271,32 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
     set({ isProjectModalOpen: false, editingProject: null });
   },
 
-  createProject: async (input: NewProjectInput) => {
+  createProject: async (input: NewProjectInput, createStarterChannel = false) => {
     const created = await tauriClient.createProject(input);
+    if (createStarterChannel) {
+      try {
+        await tauriClient.createCategory({
+          projectId: created.id,
+          name: "general",
+          groupId: null,
+        });
+      } catch {
+        /* Starter channel creation is best-effort if vault rules intervene */
+      }
+    }
     const [projects, categoryGroups, categories] = await Promise.all([
       tauriClient.listProjects(false),
       tauriClient.listCategoryGroups(created.id),
       tauriClient.listCategories(created.id, false),
     ]);
+    const firstCat = categories[0] ?? null;
     set({
       projects,
       categoryGroups,
       categories,
       activeProjectId: created.id,
-      activeCategoryId: null,
-      stageMode: "overview",
+      activeCategoryId: firstCat ? firstCat.id : null,
+      stageMode: firstCat ? "category" : "overview",
       isProjectModalOpen: false,
       editingProject: null,
       errorMessage: null,
@@ -293,6 +313,13 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
       editingProject: null,
       errorMessage: null,
     });
+    return updated;
+  },
+
+  updateProjectTheme: async (input: UpdateProjectThemeInput) => {
+    const updated = await tauriClient.updateProjectTheme(input);
+    const projects = get().projects.map((p) => (p.id === updated.id ? updated : p));
+    set({ projects, errorMessage: null });
     return updated;
   },
 
@@ -483,6 +510,37 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
     return updated;
   },
 
+  toggleCategoryHighlighted: async (category: Category) => {
+    try {
+      const updated = await tauriClient.setCategoryHighlighted(
+        category.id,
+        !category.isHighlighted,
+      );
+      set({
+        categories: get().categories.map((c) =>
+          c.id === updated.id ? updated : c,
+        ),
+        errorMessage: null,
+      });
+    } catch (err) {
+      set({ errorMessage: extractErrorMessage(err) });
+    }
+  },
+
+  setCategoryColor: async (categoryId: string, colorHex: string | null) => {
+    try {
+      const updated = await tauriClient.setCategoryColor(categoryId, colorHex);
+      set({
+        categories: get().categories.map((c) =>
+          c.id === updated.id ? updated : c,
+        ),
+        errorMessage: null,
+      });
+    } catch (err) {
+      set({ errorMessage: extractErrorMessage(err) });
+    }
+  },
+
   deleteCategory: async (categoryId: string) => {
     const activeProjectId = get().activeProjectId;
     try {
@@ -542,6 +600,20 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
       errorMessage: null,
     });
     return updated;
+  },
+
+  setCategoryGroupColor: async (groupId: string, colorHex: string | null) => {
+    try {
+      const updated = await tauriClient.setCategoryGroupColor(groupId, colorHex);
+      set({
+        categoryGroups: get().categoryGroups.map((g) =>
+          g.id === updated.id ? updated : g,
+        ),
+        errorMessage: null,
+      });
+    } catch (err) {
+      set({ errorMessage: extractErrorMessage(err) });
+    }
   },
 
   toggleCategoryGroupCollapsed: async (group: CategoryGroup) => {

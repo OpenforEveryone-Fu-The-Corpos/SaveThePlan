@@ -10,6 +10,7 @@
 
 import React, { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { tauriClient } from "../../ipc/tauriClient";
 import { useProjectStore } from "../../stores/useProjectStore";
 import { useSearchStore } from "../../stores/useSearchStore";
 import { useSecurityStore } from "../../stores/useSecurityStore";
@@ -85,7 +86,9 @@ export const WindowTopBar: React.FC<WindowTopBarProps> = ({
   };
 
   const handleClose = () => {
-    void getCurrentWindow().close();
+    void tauriClient.closeCurrentWindow().catch(() => {
+      void getCurrentWindow().destroy();
+    });
   };
 
   const canLockNow =

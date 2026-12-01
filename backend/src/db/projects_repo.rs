@@ -12,10 +12,11 @@
 
 use crate::db::connection::seed_default_kanban_columns_for_project;
 use crate::db::kanban_repo::list_kanban_columns;
+use crate::db::theme_repo::get_theme_preset_by_id;
 use crate::domain::initials::generate_project_initials;
 use crate::domain::models::{
-    validate_hex_color, validate_non_empty_trimmed, NewProjectInput, Project, ProjectOverviewStats,
-    UpdateProjectInput,
+    validate_hex_color, validate_non_empty_trimmed, CornerStyle, GradientMode, NewProjectInput,
+    Project, ProjectOverviewStats, UpdateProjectInput, UpdateProjectThemeInput,
 };
 use crate::error::AppError;
 use crate::storage::attachment_store::{
@@ -35,6 +36,48 @@ use uuid::Uuid;
 
 const DEFAULT_PROJECT_BG_HEX: &str = "#313338";
 
+fn normalize_optional_preset_id(
+    conn: &Connection,
+    raw: Option<&str>,
+) -> Result<Option<String>, AppError> {
+    let Some(val) = raw else {
+        return Ok(None);
+    };
+    let trimmed = val.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let preset = get_theme_preset_by_id(conn, trimmed)?;
+    Ok(Some(preset.id))
+}
+
+fn normalize_optional_hex_color(raw: Option<&str>) -> Result<Option<String>, AppError> {
+    let Some(val) = raw else {
+        return Ok(None);
+    };
+    let trimmed = val.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(validate_hex_color(trimmed)?))
+}
+
+fn resolve_project_initials(name: &str, custom_initials: Option<&str>) -> String {
+    if let Some(custom) = custom_initials {
+        let cleaned: String = custom
+            .trim()
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .take(4)
+            .flat_map(char::to_uppercase)
+            .collect();
+        if !cleaned.is_empty() {
+            return cleaned;
+        }
+    }
+    generate_project_initials(name)
+}
+
 pub fn create_project(
     conn: &mut Connection,
     vault_root: &Path,
@@ -45,7 +88,12 @@ pub fn create_project(
         Some(hex) => validate_hex_color(hex)?,
         None => DEFAULT_PROJECT_BG_HEX.to_string(),
     };
-    let initials = generate_project_initials(&name);
+    let initials = resolve_project_initials(&name, input.initials.as_deref());
+    let theme_preset_id = normalize_optional_preset_id(conn, input.theme_preset_id.as_deref())?;
+    let theme_accent_hex = normalize_optional_hex_color(input.theme_accent_hex.as_deref())?;
+    let theme_corner_style = input.theme_corner_style.map(CornerStyle::as_str);
+    let theme_gradient_mode = input.theme_gradient_mode.map(GradientMode::as_str);
+
     let slug = allocate_unique_project_slug(conn, &name)?;
     let folder_buf = project_vault_dir(vault_root, &slug);
     let vault_folder_path = folder_buf.to_string_lossy().to_string();
@@ -78,8 +126,9 @@ pub fn create_project(
     tx.execute(
         "INSERT INTO projects (
             id, name, slug, initials, icon_image_path, icon_bg_hex,
+            theme_preset_id, theme_accent_hex, theme_corner_style, theme_gradient_mode,
             overview_markdown, vault_folder_path, sort_order, is_archived, created_at, updated_at
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, ?10, ?11)",
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 0, ?14, ?15)",
         params![
             id,
             name,
@@ -87,6 +136,10 @@ pub fn create_project(
             initials,
             icon_image_path,
             icon_bg_hex,
+            theme_preset_id,
+            theme_accent_hex,
+            theme_corner_style,
+            theme_gradient_mode,
             overview_markdown,
             vault_folder_path,
             sort_order,
@@ -107,6 +160,7 @@ pub fn create_project(
 pub fn get_project_by_id(conn: &Connection, project_id: &str) -> Result<Project, AppError> {
     conn.query_row(
         "SELECT id, name, slug, initials, icon_image_path, icon_bg_hex,
+                theme_preset_id, theme_accent_hex, theme_corner_style, theme_gradient_mode,
                 overview_markdown, vault_folder_path, sort_order, is_archived, created_at, updated_at
          FROM projects
          WHERE id = ?1",
@@ -120,11 +174,13 @@ pub fn get_project_by_id(conn: &Connection, project_id: &str) -> Result<Project,
 pub fn list_projects(conn: &Connection, include_archived: bool) -> Result<Vec<Project>, AppError> {
     let sql = if include_archived {
         "SELECT id, name, slug, initials, icon_image_path, icon_bg_hex,
+                theme_preset_id, theme_accent_hex, theme_corner_style, theme_gradient_mode,
                 overview_markdown, vault_folder_path, sort_order, is_archived, created_at, updated_at
          FROM projects
          ORDER BY is_archived ASC, sort_order ASC, created_at ASC"
     } else {
         "SELECT id, name, slug, initials, icon_image_path, icon_bg_hex,
+                theme_preset_id, theme_accent_hex, theme_corner_style, theme_gradient_mode,
                 overview_markdown, vault_folder_path, sort_order, is_archived, created_at, updated_at
          FROM projects
          WHERE is_archived = 0
@@ -148,14 +204,24 @@ pub fn update_project(
     let existing = get_project_by_id(conn, &input.id)?;
     let name = validate_non_empty_trimmed(&input.name, "Project name")?;
     let icon_bg_hex = validate_hex_color(&input.icon_bg_hex)?;
+    let initials = resolve_project_initials(&name, input.initials.as_deref());
 
-    let initials = match &input.initials {
-        Some(custom) if !custom.trim().is_empty() => {
-            let trimmed: String = custom.trim().to_uppercase().chars().take(4).collect();
-            trimmed
-        }
-        _ => generate_project_initials(&name),
-    };
+    let (theme_preset_id, theme_accent_hex, theme_corner_style, theme_gradient_mode) =
+        if input.update_theme_fields {
+            (
+                normalize_optional_preset_id(conn, input.theme_preset_id.as_deref())?,
+                normalize_optional_hex_color(input.theme_accent_hex.as_deref())?,
+                input.theme_corner_style,
+                input.theme_gradient_mode,
+            )
+        } else {
+            (
+                existing.theme_preset_id.clone(),
+                existing.theme_accent_hex.clone(),
+                existing.theme_corner_style,
+                existing.theme_gradient_mode,
+            )
+        };
 
     /* The project files are rewritten after the update, so a stored folder outside the vault, or
     a link at one of those files, refuses the change before anything is written or committed */
@@ -181,16 +247,24 @@ pub fn update_project(
              initials = ?2,
              icon_image_path = ?3,
              icon_bg_hex = ?4,
-             overview_markdown = ?5,
-             sort_order = ?6,
-             is_archived = ?7,
-             updated_at = ?8
-         WHERE id = ?9",
+             theme_preset_id = ?5,
+             theme_accent_hex = ?6,
+             theme_corner_style = ?7,
+             theme_gradient_mode = ?8,
+             overview_markdown = ?9,
+             sort_order = ?10,
+             is_archived = ?11,
+             updated_at = ?12
+         WHERE id = ?13",
         params![
             name,
             initials,
             icon_image_path,
             icon_bg_hex,
+            theme_preset_id,
+            theme_accent_hex,
+            theme_corner_style.map(CornerStyle::as_str),
+            theme_gradient_mode.map(GradientMode::as_str),
             input.overview_markdown,
             input.sort_order,
             i64::from(input.is_archived),
@@ -207,6 +281,42 @@ pub fn update_project(
     }
 
     let updated = get_project_by_id(conn, &input.id)?;
+    sync_project_to_vault(vault_root, &updated)?;
+    Ok(updated)
+}
+
+pub fn update_project_theme(
+    conn: &mut Connection,
+    vault_root: &Path,
+    input: &UpdateProjectThemeInput,
+) -> Result<Project, AppError> {
+    let existing = get_project_by_id(conn, &input.project_id)?;
+    let theme_preset_id = normalize_optional_preset_id(conn, input.theme_preset_id.as_deref())?;
+    let theme_accent_hex = normalize_optional_hex_color(input.theme_accent_hex.as_deref())?;
+
+    let project_dir = PathBuf::from(&existing.vault_folder_path);
+    ensure_write_targets_inside(vault_root, &project_write_targets(&project_dir))?;
+
+    let now_ms = Utc::now().timestamp_millis();
+    conn.execute(
+        "UPDATE projects
+         SET theme_preset_id = ?1,
+             theme_accent_hex = ?2,
+             theme_corner_style = ?3,
+             theme_gradient_mode = ?4,
+             updated_at = ?5
+         WHERE id = ?6",
+        params![
+            theme_preset_id,
+            theme_accent_hex,
+            input.theme_corner_style.map(CornerStyle::as_str),
+            input.theme_gradient_mode.map(GradientMode::as_str),
+            now_ms,
+            existing.id,
+        ],
+    )?;
+
+    let updated = get_project_by_id(conn, &existing.id)?;
     sync_project_to_vault(vault_root, &updated)?;
     Ok(updated)
 }
@@ -355,7 +465,10 @@ fn allocate_unique_project_slug(conn: &Connection, name: &str) -> Result<String,
 }
 
 fn map_project_row(row: &Row<'_>) -> rusqlite::Result<Project> {
-    let archived_int: i64 = row.get(9)?;
+    let corner_raw: Option<String> = row.get(8)?;
+    let grad_raw: Option<String> = row.get(9)?;
+    let archived_int: i64 = row.get(13)?;
+
     Ok(Project {
         id: row.get(0)?,
         name: row.get(1)?,
@@ -363,12 +476,20 @@ fn map_project_row(row: &Row<'_>) -> rusqlite::Result<Project> {
         initials: row.get(3)?,
         icon_image_path: row.get(4)?,
         icon_bg_hex: row.get(5)?,
-        overview_markdown: row.get(6)?,
-        vault_folder_path: row.get(7)?,
-        sort_order: row.get(8)?,
+        theme_preset_id: row.get(6)?,
+        theme_accent_hex: row.get(7)?,
+        theme_corner_style: corner_raw
+            .as_deref()
+            .and_then(|s| CornerStyle::from_str_checked(s).ok()),
+        theme_gradient_mode: grad_raw
+            .as_deref()
+            .and_then(|s| GradientMode::from_str_checked(s).ok()),
+        overview_markdown: row.get(10)?,
+        vault_folder_path: row.get(11)?,
+        sort_order: row.get(12)?,
         is_archived: archived_int != 0,
-        created_at: row.get(10)?,
-        updated_at: row.get(11)?,
+        created_at: row.get(14)?,
+        updated_at: row.get(15)?,
     })
 }
 
@@ -389,9 +510,7 @@ mod tests {
             &vault_root,
             &NewProjectInput {
                 name: "Deletion Target".to_string(),
-                icon_image_source_path: None,
-                icon_bg_hex: None,
-                overview_markdown: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -451,9 +570,7 @@ mod tests {
                 &vault_root,
                 &NewProjectInput {
                     name: "Tampered Copy".to_string(),
-                    icon_image_source_path: None,
-                    icon_bg_hex: None,
-                    overview_markdown: None,
+                    ..Default::default()
                 },
             )
             .unwrap();
@@ -503,13 +620,10 @@ mod tests {
         let input = UpdateProjectInput {
             id: project.id.clone(),
             name: "Renamed Target".to_string(),
-            initials: None,
             icon_image_source_path: Some(source_icon.to_string_lossy().to_string()),
-            clear_custom_icon: false,
             icon_bg_hex: project.icon_bg_hex.clone(),
             overview_markdown: "# Overwritten".to_string(),
-            sort_order: 0,
-            is_archived: false,
+            ..Default::default()
         };
         for result in [
             update_project(&mut conn, &vault_root, &input),
@@ -549,13 +663,9 @@ mod tests {
         let mut input = UpdateProjectInput {
             id: project.id.clone(),
             name: project.name.clone(),
-            initials: None,
             icon_image_source_path: Some(source_icon.to_string_lossy().to_string()),
-            clear_custom_icon: false,
             icon_bg_hex: project.icon_bg_hex.clone(),
-            overview_markdown: String::new(),
-            sort_order: 0,
-            is_archived: false,
+            ..Default::default()
         };
         let with_icon = update_project(&mut conn, &vault_root, &input).unwrap();
         let stored_icon = PathBuf::from(with_icon.icon_image_path.clone().unwrap());
@@ -616,13 +726,10 @@ mod tests {
         let input = UpdateProjectInput {
             id: project.id.clone(),
             name: "Renamed Target".to_string(),
-            initials: None,
             icon_image_source_path: Some(source_icon.to_string_lossy().to_string()),
-            clear_custom_icon: false,
             icon_bg_hex: project.icon_bg_hex.clone(),
             overview_markdown: "# Changed".to_string(),
-            sort_order: 0,
-            is_archived: false,
+            ..Default::default()
         };
         assert_refused(update_project(&mut conn, &vault_root, &input));
         assert_refused(update_project_overview(&mut conn, &project.id, "# Changed"));
@@ -635,9 +742,7 @@ mod tests {
         retried */
         let leftover = NewProjectInput {
             name: "Leftover".to_string(),
-            icon_image_source_path: None,
-            icon_bg_hex: None,
-            overview_markdown: None,
+            ..Default::default()
         };
         for _attempt in 0..2 {
             assert_refused(create_project(&mut conn, &vault_root, &leftover));
@@ -676,13 +781,10 @@ mod tests {
         let mut input = UpdateProjectInput {
             id: project.id.clone(),
             name: "Renamed Target".to_string(),
-            initials: None,
             icon_image_source_path: Some(source_icon.to_string_lossy().to_string()),
-            clear_custom_icon: false,
             icon_bg_hex: project.icon_bg_hex.clone(),
             overview_markdown: "# Changed".to_string(),
-            sort_order: 0,
-            is_archived: false,
+            ..Default::default()
         };
 
         /* The icon would be copied into the linked assets folder, and that copy checks its own
@@ -706,6 +808,70 @@ mod tests {
         for link in &links {
             let _ = fs::remove_dir(link);
         }
+        drop(conn);
+        let _ = fs::remove_dir_all(&sandbox);
+    }
+
+    #[test]
+    fn persists_and_resets_per_project_theme_and_custom_initials() {
+        let sandbox = env::temp_dir().join(format!("stp_proj_theme_{}", Uuid::new_v4()));
+        let vault_root = sandbox.join("vault");
+        let mut conn = open_database(&vault_root.join("index").join("savetheplan.db")).unwrap();
+
+        let created = create_project(
+            &mut conn,
+            &vault_root,
+            &NewProjectInput {
+                name: "Nebula Server".to_string(),
+                initials: Some("nblx".to_string()),
+                icon_bg_hex: Some("#8B5CF6".to_string()),
+                theme_preset_id: Some("tokyo_storm".to_string()),
+                theme_accent_hex: Some("#f43f5e".to_string()),
+                theme_corner_style: Some(CornerStyle::Round),
+                theme_gradient_mode: Some(GradientMode::Rich),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        assert_eq!(created.initials, "NBLX");
+        assert_eq!(created.theme_preset_id.as_deref(), Some("tokyo_storm"));
+        assert_eq!(created.theme_accent_hex.as_deref(), Some("#F43F5E"));
+        assert_eq!(created.theme_corner_style, Some(CornerStyle::Round));
+        assert_eq!(created.theme_gradient_mode, Some(GradientMode::Rich));
+
+        /* Invalid theme preset id is rejected */
+        let bad_theme = update_project_theme(
+            &mut conn,
+            &vault_root,
+            &UpdateProjectThemeInput {
+                project_id: created.id.clone(),
+                theme_preset_id: Some("non_existent_preset".to_string()),
+                theme_accent_hex: None,
+                theme_corner_style: None,
+                theme_gradient_mode: None,
+            },
+        );
+        assert!(bad_theme.is_err());
+
+        /* Resetting per-project theme fields returns project to global inheritance */
+        let reset = update_project_theme(
+            &mut conn,
+            &vault_root,
+            &UpdateProjectThemeInput {
+                project_id: created.id.clone(),
+                theme_preset_id: None,
+                theme_accent_hex: None,
+                theme_corner_style: None,
+                theme_gradient_mode: None,
+            },
+        )
+        .unwrap();
+        assert!(reset.theme_preset_id.is_none());
+        assert!(reset.theme_accent_hex.is_none());
+        assert!(reset.theme_corner_style.is_none());
+        assert!(reset.theme_gradient_mode.is_none());
+
         drop(conn);
         let _ = fs::remove_dir_all(&sandbox);
     }

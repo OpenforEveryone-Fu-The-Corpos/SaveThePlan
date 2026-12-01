@@ -12,6 +12,7 @@ import React from "react";
 import { toLocalAssetUrl } from "../../ipc/tauriClient";
 import { useBackupStore } from "../../stores/useBackupStore";
 import { useContextMenuStore } from "../../stores/useContextMenuStore";
+import { useDeleteConfirmStore } from "../../stores/useDeleteConfirmStore";
 import {
   type PointerDropTarget,
   startPointerDragSession,
@@ -21,7 +22,10 @@ import { useProjectStore } from "../../stores/useProjectStore";
 import { useSecurityStore } from "../../stores/useSecurityStore";
 import { useSettingsStore } from "../../stores/useSettingsStore";
 import { useThemeStore } from "../../stores/useThemeStore";
-import { buildProjectBadgeGradient } from "../../theme/applyThemeVariables";
+import {
+  buildProjectBadgeGradient,
+  pickReadableForeground,
+} from "../../theme/applyThemeVariables";
 import type { Project } from "../../types/workspace";
 import {
   BackupDriveIcon,
@@ -52,6 +56,7 @@ export const ProjectRail: React.FC = () => {
   const openSecurityModal = useSecurityStore((s) => s.openSecurityModal);
   const openSettings = useSettingsStore((s) => s.openSettings);
   const openContextMenu = useContextMenuStore((s) => s.openContextMenu);
+  const requestDeleteConfirm = useDeleteConfirmStore((s) => s.requestDeleteConfirm);
   const hoverTarget = useDragStore((s) => s.hoverTarget);
 
   const isProtected = useSecurityStore(
@@ -149,9 +154,21 @@ export const ProjectRail: React.FC = () => {
           },
         },
         {
+          id: "server_appearance",
+          label: "Server Appearance & Theme",
+          separatorBefore: true,
+          onSelect: () => {
+            void (async () => {
+              if (!isActive) {
+                await selectProject(project.id);
+              }
+              openThemeStudio("project");
+            })();
+          },
+        },
+        {
           id: "edit_project",
           label: "Edit Project",
-          separatorBefore: true,
           onSelect: () => openEditProjectModal(project),
         },
         {
@@ -167,7 +184,14 @@ export const ProjectRail: React.FC = () => {
           danger: true,
           separatorBefore: true,
           onSelect: () => {
-            void deleteProject(project.id);
+            requestDeleteConfirm({
+              title: "Delete Server Project?",
+              targetName: project.name,
+              description: `Permanently deletes "${project.name}", all category groups, channels, stream entries, attachments, and Project Plan tasks from your Local Vault. This cannot be undone.`,
+              confirmLabel: "Delete Server",
+              severity: "critical",
+              onConfirm: () => deleteProject(project.id),
+            });
           },
         },
       ],
@@ -190,7 +214,7 @@ export const ProjectRail: React.FC = () => {
           id: "appearance",
           label: "Appearance Studio",
           separatorBefore: true,
-          onSelect: openThemeStudio,
+          onSelect: () => openThemeStudio("global"),
         },
         {
           id: "backups",
@@ -249,6 +273,7 @@ export const ProjectRail: React.FC = () => {
                   background: project.iconImagePath
                     ? "transparent"
                     : buildProjectBadgeGradient(project.iconBgHex),
+                  color: pickReadableForeground(project.iconBgHex),
                 }}
                 title={`${project.name} (Right click for options, drag to reorder)`}
                 onPointerDown={(e) => {
@@ -296,7 +321,7 @@ export const ProjectRail: React.FC = () => {
           type="button"
           className="rail-tool-btn"
           title="Appearance and Surface Gradients"
-          onClick={openThemeStudio}
+          onClick={() => openThemeStudio("project")}
         >
           <PaletteIcon size={16} />
         </button>

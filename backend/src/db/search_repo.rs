@@ -379,9 +379,9 @@ mod tests {
             &vault_root,
             &NewProjectInput {
                 name: "Save The Plan".to_string(),
-                icon_image_source_path: None,
                 icon_bg_hex: Some("#1E1F22".to_string()),
                 overview_markdown: Some("# Save The Plan Overview\nOffline workspace.".to_string()),
+                ..Default::default()
             },
         )
         .unwrap();
@@ -394,9 +394,7 @@ mod tests {
             &NewCategoryInput {
                 project_id: project.id.clone(),
                 name: "General".to_string(),
-                group_id: None,
-                channel_symbol: None,
-                description: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -406,9 +404,7 @@ mod tests {
             &NewCategoryInput {
                 project_id: project.id.clone(),
                 name: "Security Design".to_string(),
-                group_id: None,
-                channel_symbol: None,
-                description: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -460,9 +456,7 @@ mod tests {
             &NewCategoryInput {
                 project_id: project.id.clone(),
                 name: "Future Roadmap".to_string(),
-                group_id: None,
-                channel_symbol: None,
-                description: None,
+                ..Default::default()
             },
         )
         .unwrap();

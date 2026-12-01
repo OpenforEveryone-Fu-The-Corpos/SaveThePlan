@@ -566,9 +566,7 @@ mod tests {
             &vault_root,
             &NewProjectInput {
                 name: "Entry Cleanup".to_string(),
-                icon_image_source_path: None,
-                icon_bg_hex: None,
-                overview_markdown: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -577,9 +575,7 @@ mod tests {
             &NewCategoryInput {
                 project_id: proj.id.clone(),
                 name: "standup".to_string(),
-                group_id: None,
-                channel_symbol: None,
-                description: None,
+                ..Default::default()
             },
         )
         .unwrap();
@@ -785,11 +781,7 @@ mod tests {
         let edit = UpdateCategoryInput {
             id: channel.id.clone(),
             name: "renamed".to_string(),
-            group_id: None,
-            channel_symbol: None,
-            description: None,
-            sort_order: 0,
-            is_archived: false,
+            ..Default::default()
         };
         assert_eq!(update_category(&mut conn, &edit).unwrap().name, "renamed");
         let entries = list_entries_for_category(&conn, &entry.category_id).unwrap();
