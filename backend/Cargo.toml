@@ -30,7 +30,7 @@ fastrand = "2.0"
 
 [package]
 name = "savetheplan"
-version = "1.0.0"
+version = "1.2.0"
 description = "100 percent offline local workspace vault and Kanban planner for Windows by Studio DLLusion (.keng)"
 authors = ["DLLusion (https://www.dllusion.com) / .keng <https://www.youtube.com/channel/UC4IqXVd9iyJKWGw0u-aQWBg>"]
 homepage = "https://www.dllusion.com"

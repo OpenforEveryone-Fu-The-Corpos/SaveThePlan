@@ -23,6 +23,7 @@ pnpm-debug.log*
 # Compiled binaries, installers & debug symbols
 /savetheplan.exe
 *.exe
+!/SaveThePlan-Setup.exe
 *.dll
 *.so
 *.dylib

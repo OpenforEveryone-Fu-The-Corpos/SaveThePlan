@@ -8,6 +8,8 @@
 &nbsp;
 <a href="https://www.youtube.com/channel/UC4IqXVd9iyJKWGw0u-aQWBg"><img src="assets/nav-youtube.svg" alt="Official YouTube Channel .keng" height="34" /></a>
 &nbsp;
+<a href="#download"><img src="assets/nav-download.svg" alt="Download Windows Installer" height="34" /></a>
+&nbsp;
 <a href="#architecture"><img src="assets/nav-architecture.svg" alt="System Architecture" height="34" /></a>
 &nbsp;
 <a href="#security"><img src="assets/nav-security.svg" alt="Security Model" height="34" /></a>
@@ -48,6 +50,22 @@ Built by **Studio DLLusion** ([www.dllusion.com](https://www.dllusion.com), foun
 * **Instant Full Text Search (SQLite FTS5)**: Sub millisecond offline global search (`Ctrl + K`) and unified timeline history across all projects, stream entries, and Kanban tasks.
 * **Incremental Multi Path Backups**: Automated and manual incremental snapshots across multiple local drives with full **BLAKE3 manifest verification** and safe portable vault relocation.
 * **Appearance Studio**: 20 handcrafted dark, OLED, high contrast, and light color presets with configurable UI density, corner geometry, and typography scaling.
+
+<p align="center">
+  <img src="assets/dllusion-divider.svg" alt="Section divider" width="100%" />
+</p>
+
+<a id="download"></a>
+
+## Download & Install (Windows)
+
+Download and run the Windows setup installer directly from this repository:
+
+* **[Download SaveThePlan-Setup.exe (v1.2.0)](https://github.com/OpenforEveryone-Fu-The-Corpos/SaveThePlan/raw/main/SaveThePlan-Setup.exe)** (`1.97 MB` · [`SaveThePlan-Setup.exe`](SaveThePlan-Setup.exe))
+* **Platform**: Windows 10 / 11 (64-bit) with Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and most Windows 10 systems).
+* **No Admin Privileges Required**: Installs per-user into `%LOCALAPPDATA%\Programs\SaveThePlan` with Start Menu and optional Desktop shortcuts plus a clean Windows Uninstaller. Local vaults in `%LOCALAPPDATA%\SaveThePlan` are never deleted on upgrade or uninstall.
+* **Windows SmartScreen Note**: Because this is a free, unsigned community release, Windows Defender SmartScreen may show a prompt on first launch — click **More info** -> **Run anyway**, verify the SHA-256 hash below, or [build directly from source](#build).
+* **SHA-256 (`SaveThePlan-Setup.exe`)**: `09615B49766C886AE1D670CC034AEACCB1DA1DD6BF4C72CAAD032A9F89E140DA`
 
 <p align="center">
   <img src="assets/dllusion-divider.svg" alt="Section divider" width="100%" />
@@ -194,6 +212,9 @@ npm run backend:test
 
 # 4. Build standalone portable Windows executable (./savetheplan.exe)
 npm run build:exe
+
+# 5. Build Windows NSIS setup installer (./SaveThePlan-Setup.exe)
+npm run build:installer
 ```
 
 <p align="center">

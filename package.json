@@ -1,7 +1,7 @@
 {
   "name": "savetheplan_root",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "SaveThePlan · 100% offline local workspace vault, stream notes, and Kanban planner by Studio DLLusion (.keng)",
   "author": "DLLusion (https://www.dllusion.com) / .keng (https://www.youtube.com/channel/UC4IqXVd9iyJKWGw0u-aQWBg)",
   "homepage": "https://www.dllusion.com",
@@ -15,6 +15,7 @@
     "frontend:dev": "npm --prefix frontend run dev",
     "backend:check": "cargo check --offline --manifest-path backend/Cargo.toml --workspace",
     "backend:test": "cargo test --offline --manifest-path backend/Cargo.toml --workspace",
-    "build:exe": "node scripts/build-exe.mjs"
+    "build:exe": "node scripts/build-exe.mjs",
+    "build:installer": "node scripts/build-installer.mjs"
   }
 }
