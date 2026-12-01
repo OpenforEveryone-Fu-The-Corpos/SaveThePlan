@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useMemo, useState } from "react";
+import { useI18n } from "../../i18n";
 import { toLocalAssetUrl } from "../../ipc/tauriClient";
 import {
   type ContextMenuEntry,
@@ -48,6 +49,7 @@ interface EntryCardProps {
   entryTypes: EntryType[];
   kanbanColumns: KanbanColumnRecord[];
   isEditing: boolean;
+  isJumpHighlighted?: boolean;
   onStartEdit: () => void;
   onCancelEdit: () => void;
   onSaveEdit: (
@@ -72,6 +74,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
   entryTypes,
   kanbanColumns,
   isEditing,
+  isJumpHighlighted = false,
   onStartEdit,
   onCancelEdit,
   onSaveEdit,
@@ -85,6 +88,8 @@ export const EntryCard: React.FC<EntryCardProps> = ({
   onSelectTopic,
   onRevealAttachment,
 }) => {
+  const { t, formatRelativeDateTime } = useI18n();
+
   const [editBody, setEditBody] = useState(entry.bodyMarkdown);
   const [editContextId, setEditContextId] = useState<string | null>(
     entry.contextId,
@@ -127,12 +132,11 @@ export const EntryCard: React.FC<EntryCardProps> = ({
     }
   };
 
-  const formattedTime = new Date(entry.createdAt).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const formattedTime = formatRelativeDateTime(entry.createdAt);
+  /* Pinning also touches updatedAt in SQLite, so exclude pin timestamps from the edited indicator */
+  const isEdited =
+    entry.updatedAt > entry.createdAt + 1000 &&
+    entry.pinnedAt !== entry.updatedAt;
 
   const { imageAtts, videoAtts, audioAtts, otherAtts, lightboxGallery } =
     useMemo(() => {
@@ -198,7 +202,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
         : [
             {
               id: "quick_add_default",
-              label: "Planned",
+              label: t("kanban.titleSuffix"),
               dotColor: "#E5B842",
               onSelect: () => {
                 void handleQuickPromote(null);
@@ -206,7 +210,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
             },
           ];
 
-    openContextMenu(x, y, items, "Add to Project Plan");
+    openContextMenu(x, y, items, t("entry.choosePlanColumn"));
   };
 
   const openLinkedPlanMenuAt = (x: number, y: number) => {
@@ -230,7 +234,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
       id: `linked_col_${col.id}`,
       label: col.name,
       dotColor: col.colorHex,
-      sectionLabel: idx === 0 ? "Status Column" : undefined,
+      sectionLabel: idx === 0 ? t("entry.statusColumn") : undefined,
       checked: col.id === linked.columnId,
       onSelect: () => {
         if (col.id !== linked.columnId) {
@@ -242,20 +246,26 @@ export const EntryCard: React.FC<EntryCardProps> = ({
     items.push(
       {
         id: "open_plan_board",
-        label: "Open Project Plan",
+        label: t("entry.openProjectPlan"),
         separatorBefore: true,
         onSelect: onOpenProjectPlan,
       },
       {
         id: "unlink_linked_task",
-        label: "Remove from Project Plan",
+        label: t("entry.unlinkFromPlan"),
         danger: true,
         separatorBefore: true,
         onSelect: onUnlinkTask,
       },
     );
 
-    openContextMenu(x, y, items, `Project Plan · ${linked.title}`);
+    openContextMenu(
+      x,
+      y,
+      items,
+      `${t("kanban.titleSuffix")} · ${linked.title}`,
+      { placement: "up", variant: "compact-picker" },
+    );
   };
 
   const openEntryMenuAt = (x: number, y: number) => {
@@ -265,7 +275,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
     if (selectedText.length > 0) {
       items.push({
         id: "copy_selection",
-        label: "Copy Selected Text",
+        label: t("entry.copySelection"),
         shortcut: "Ctrl C",
         onSelect: () => {
           void navigator.clipboard.writeText(selectedText);
@@ -276,19 +286,19 @@ export const EntryCard: React.FC<EntryCardProps> = ({
     items.push(
       {
         id: "copy_entry",
-        label: "Copy Entry Markdown",
+        label: t("entry.copyMarkdown"),
         onSelect: () => {
           void navigator.clipboard.writeText(entry.bodyMarkdown);
         },
       },
       {
         id: "edit_entry",
-        label: "Edit Entry",
+        label: t("entry.editEntry"),
         onSelect: beginEdit,
       },
       {
         id: "pin_entry",
-        label: entry.isPinned ? "Unpin Entry" : "Pin Entry",
+        label: entry.isPinned ? t("entry.unpinEntry") : t("entry.pinEntry"),
         checked: entry.isPinned,
         onSelect: onTogglePin,
       },
@@ -302,7 +312,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
             label: col.name,
             dotColor: col.colorHex,
             separatorBefore: idx === 0,
-            sectionLabel: idx === 0 ? "Add to Project Plan" : undefined,
+            sectionLabel: idx === 0 ? t("entry.choosePlanColumn") : undefined,
             onSelect: () => {
               void handleQuickPromote(col.id);
             },
@@ -311,7 +321,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
       } else {
         items.push({
           id: "promote_kanban",
-          label: "Add to Project Plan",
+          label: t("entry.addToPlan"),
           separatorBefore: true,
           onSelect: () => {
             void handleQuickPromote(null);
@@ -326,7 +336,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
           label: col.name,
           dotColor: col.colorHex,
           separatorBefore: idx === 0,
-          sectionLabel: idx === 0 ? "Project Plan Column" : undefined,
+          sectionLabel: idx === 0 ? t("entry.statusColumn") : undefined,
           checked: col.id === linked.columnId,
           onSelect: () => {
             if (col.id !== linked.columnId) {
@@ -337,7 +347,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
       });
       items.push({
         id: "unlink_kanban",
-        label: "Remove from Project Plan",
+        label: t("entry.unlinkFromPlan"),
         danger: true,
         onSelect: onUnlinkTask,
       });
@@ -346,7 +356,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
     if (entry.attachments.length > 0) {
       items.push({
         id: "reveal_first_att",
-        label: "Reveal Attachment in Explorer",
+        label: t("entry.revealAttachment"),
         separatorBefore: true,
         onSelect: () => onRevealAttachment(entry.attachments[0].storedVaultPath),
       });
@@ -354,7 +364,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
 
     items.push({
       id: "delete_entry",
-      label: "Delete Entry",
+      label: t("entry.deleteEntry"),
       danger: true,
       separatorBefore: true,
       onSelect: onDelete,
@@ -375,19 +385,19 @@ export const EntryCard: React.FC<EntryCardProps> = ({
     if (galleryIdx >= 0) {
       items.push({
         id: "open_lightbox",
-        label: "Open Full Preview",
+        label: t("entry.openFullPreview"),
         onSelect: () => openLightbox(lightboxGallery, galleryIdx),
       });
     }
     items.push(
       {
         id: "reveal_vault",
-        label: "Reveal in Windows Explorer",
+        label: t("entry.revealInExplorer"),
         onSelect: () => onRevealAttachment(att.storedVaultPath),
       },
       {
         id: "copy_filename",
-        label: "Copy File Name",
+        label: t("entry.copyFileName"),
         onSelect: () => {
           void navigator.clipboard.writeText(att.originalFileName);
         },
@@ -399,7 +409,8 @@ export const EntryCard: React.FC<EntryCardProps> = ({
 
   return (
     <article
-      className={`entry-card ${entry.isPinned ? "is-pinned" : ""}`}
+      data-entry-id={entry.id}
+      className={`entry-card ${entry.isPinned ? "is-pinned" : ""} ${isJumpHighlighted ? "is-jump-highlighted" : ""}`}
       onContextMenu={(e) => {
         e.preventDefault();
         openEntryMenuAt(e.clientX, e.clientY);
@@ -409,29 +420,37 @@ export const EntryCard: React.FC<EntryCardProps> = ({
         <div className="entry-badges-row">
           {entry.context && (
             <span
-              className="meta-badge"
+              className="entry-framed-badge"
               style={{
-                backgroundColor: hexToRgba(entry.context.colorHex, 0.16),
-                borderColor: hexToRgba(entry.context.colorHex, 0.45),
+                backgroundColor: hexToRgba(entry.context.colorHex, 0.12),
+                borderColor: hexToRgba(entry.context.colorHex, 0.42),
                 color: entry.context.colorHex,
               }}
             >
-              <span>{entry.context.symbol}</span>
-              <span>{entry.context.name}</span>
+              <span className="entry-framed-badge-label">
+                {t("entry.contextBadgeLabel")}
+              </span>
+              <span className="entry-framed-badge-value">
+                {entry.context.name}
+              </span>
             </span>
           )}
 
           {entry.entryType && (
             <span
-              className="meta-badge"
+              className="entry-framed-badge"
               style={{
-                backgroundColor: hexToRgba(entry.entryType.colorHex, 0.16),
-                borderColor: hexToRgba(entry.entryType.colorHex, 0.45),
+                backgroundColor: hexToRgba(entry.entryType.colorHex, 0.12),
+                borderColor: hexToRgba(entry.entryType.colorHex, 0.42),
                 color: entry.entryType.colorHex,
               }}
             >
-              <span>{entry.entryType.symbol}</span>
-              <span>{entry.entryType.name}</span>
+              <span className="entry-framed-badge-label">
+                {t("entry.typeBadgeLabel")}
+              </span>
+              <span className="entry-framed-badge-value">
+                {entry.entryType.name}
+              </span>
             </span>
           )}
 
@@ -444,59 +463,38 @@ export const EntryCard: React.FC<EntryCardProps> = ({
                 color: "var(--accent)",
               }}
             >
-              Pinned
+              {t("entry.pinnedBadge")}
             </span>
           )}
 
           <span className="entry-timestamp">{formattedTime}</span>
+
+          {isEdited && (
+            <span className="entry-edited-label">{t("common.edited")}</span>
+          )}
         </div>
 
         <div className="entry-card-top-right">
-          {entry.linkedTask && (
-            <button
-              type="button"
-              className="entry-plan-status-pill"
-              title={`Project Plan: ${entry.linkedTask.title} (${entry.linkedTask.columnName}) · Click to change status`}
-              style={{
-                backgroundColor: hexToRgba(entry.linkedTask.columnColorHex, 0.14),
-                borderColor: hexToRgba(entry.linkedTask.columnColorHex, 0.4),
-                color: entry.linkedTask.columnColorHex,
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                const rect = e.currentTarget.getBoundingClientRect();
-                openLinkedPlanMenuAt(rect.left, rect.bottom + 4);
-              }}
-            >
-              <span
-                className="entry-plan-status-dot"
-                style={{ backgroundColor: entry.linkedTask.columnColorHex }}
-              />
-              <span>{entry.linkedTask.columnName}</span>
-              <ChevronDownIcon size={11} />
-            </button>
-          )}
-
           <div className="entry-actions-group">
             {!entry.linkedTask && (
               <div className="entry-plan-split">
                 <button
                   type="button"
                   className="entry-plan-split-main"
-                  title="Add to Project Plan (1 click)"
+                  title={t("entry.addToPlanTooltip")}
                   disabled={promoting}
                   onClick={() => {
                     void handleQuickPromote(null);
                   }}
                 >
                   <KanbanIcon size={12} />
-                  <span>{promoting ? "Adding..." : "+ Plan"}</span>
+                  <span>{promoting ? t("entry.adding") : t("entry.addToPlan")}</span>
                 </button>
                 <button
                   type="button"
                   className="entry-plan-split-drop"
-                  title="Add to specific Project Plan column"
-                  aria-label="Choose Project Plan column"
+                  title={t("entry.choosePlanColumn")}
+                  aria-label={t("entry.choosePlanColumn")}
                   disabled={promoting}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -512,7 +510,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
             <button
               type="button"
               className={`icon-action-btn ${entry.isPinned ? "is-pinned" : ""}`}
-              title={entry.isPinned ? "Unpin Entry" : "Pin Entry"}
+              title={entry.isPinned ? t("entry.unpinEntry") : t("entry.pinEntry")}
               onClick={onTogglePin}
             >
               <PinIcon size={13} />
@@ -521,7 +519,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
             <button
               type="button"
               className="icon-action-btn"
-              title="Edit Entry"
+              title={t("entry.editEntry")}
               onClick={beginEdit}
             >
               <EditIcon size={13} />
@@ -530,7 +528,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
             <button
               type="button"
               className="icon-action-btn is-danger"
-              title="Delete Entry"
+              title={t("entry.deleteEntry")}
               onClick={onDelete}
             >
               <TrashIcon size={13} />
@@ -539,7 +537,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
             <button
               type="button"
               className="icon-action-btn"
-              title="More Entry Actions"
+              title={t("entry.moreActions")}
               onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect();
                 openEntryMenuAt(rect.left, rect.bottom + 4);
@@ -559,7 +557,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
           <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
             {(() => {
               const activeEditCtx = contexts.find((c) => c.id === editContextId);
-              const activeEditType = entryTypes.find((t) => t.id === editTypeId);
+              const activeEditType = entryTypes.find((tp) => tp.id === editTypeId);
               return (
                 <>
                   <select
@@ -577,7 +575,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
                     }
                     onChange={(e) => setEditContextId(e.target.value || null)}
                   >
-                    <option value="">Without Context</option>
+                    <option value="">{t("entry.withoutContext")}</option>
                     {contexts.map((ctx) => (
                       <option key={ctx.id} value={ctx.id}>
                         {ctx.symbol} {ctx.name}
@@ -600,7 +598,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
                     }
                     onChange={(e) => setEditTypeId(e.target.value || null)}
                   >
-                    <option value="">Without Type</option>
+                    <option value="">{t("entry.withoutType")}</option>
                     {entryTypes.map((tp) => (
                       <option key={tp.id} value={tp.id}>
                         {tp.symbol} {tp.name}
@@ -625,14 +623,14 @@ export const EntryCard: React.FC<EntryCardProps> = ({
               className="btn-secondary"
               onClick={onCancelEdit}
             >
-              Cancel
+              {t("common.cancel")}
             </button>
             <button
               type="submit"
               className="btn-primary-gold"
               disabled={saving}
             >
-              Save Changes
+              {t("common.saveChanges")}
             </button>
           </div>
         </form>
@@ -657,7 +655,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
                 key={att.id}
                 type="button"
                 className="entry-media-thumb-btn"
-                title={`${att.originalFileName} · Click to inspect full resolution`}
+                title={`${att.originalFileName} · ${t("entry.clickToInspect")}`}
                 onClick={() => openLightbox(lightboxGallery, Math.max(0, gIdx))}
                 onContextMenu={(e) => handleAttachmentContextMenu(e, att, gIdx)}
               >
@@ -714,7 +712,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
                       type="button"
                       className="icon-action-btn"
                       style={{ width: "22px", height: "22px" }}
-                      title="Expand video in viewer"
+                      title={t("entry.expandVideo")}
                       onClick={() =>
                         openLightbox(lightboxGallery, Math.max(0, gIdx))
                       }
@@ -725,7 +723,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
                       type="button"
                       className="icon-action-btn"
                       style={{ width: "22px", height: "22px" }}
-                      title="Reveal video in Windows Explorer"
+                      title={t("entry.revealInExplorer")}
                       onClick={() => onRevealAttachment(att.storedVaultPath)}
                     >
                       <FolderVaultIcon size={12} />
@@ -769,7 +767,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
                 type="button"
                 className="icon-action-btn"
                 style={{ width: "22px", height: "22px" }}
-                title="Reveal audio file in Windows Explorer"
+                title={t("entry.revealInExplorer")}
                 onClick={() => onRevealAttachment(att.storedVaultPath)}
               >
                 <FolderVaultIcon size={12} />
@@ -786,7 +784,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({
               key={att.id}
               type="button"
               className="attachment-chip"
-              title="Reveal local vault file in Windows Explorer"
+              title={t("entry.revealInExplorer")}
               onClick={() => onRevealAttachment(att.storedVaultPath)}
               onContextMenu={(e) => handleAttachmentContextMenu(e, att, -1)}
             >
@@ -797,6 +795,41 @@ export const EntryCard: React.FC<EntryCardProps> = ({
               </span>
             </button>
           ))}
+        </div>
+      )}
+
+      {entry.linkedTask && !isEditing && (
+        <div className="entry-plan-footer">
+          <button
+            type="button"
+            className="entry-plan-dropdown-btn"
+            title={t("entry.planStatusTooltip", {
+              title: entry.linkedTask.title,
+              column: entry.linkedTask.columnName,
+            })}
+            style={{
+              color: entry.linkedTask.columnColorHex,
+              borderColor: hexToRgba(entry.linkedTask.columnColorHex, 0.35),
+              backgroundColor: hexToRgba(entry.linkedTask.columnColorHex, 0.1),
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              openLinkedPlanMenuAt(rect.left, rect.top - 6);
+            }}
+          >
+            <KanbanIcon size={13} />
+            <span>{entry.linkedTask.columnName}</span>
+            <ChevronDownIcon size={12} />
+          </button>
+
+          <button
+            type="button"
+            className="entry-plan-unlink-btn"
+            onClick={onUnlinkTask}
+          >
+            {t("entry.unlinkFromPlan")}
+          </button>
         </div>
       )}
     </article>
@@ -883,7 +916,7 @@ function renderInlineTokens(
           key={`${keyPrefix}_l_${seq}`}
           type="button"
           className="inline-backlink-chip"
-          title={`Open Channel ${targetName}`}
+          title={`# ${targetName}`}
           onClick={() => onNavigateCategoryName(targetName)}
         >
           [[{label}]]
@@ -896,7 +929,7 @@ function renderInlineTokens(
           key={`${keyPrefix}_t_${seq}`}
           type="button"
           className="inline-topic-pill"
-          title={`Filter by #${tag}`}
+          title={`#${tag}`}
           onClick={() => onSelectTopic(tag)}
         >
           #{tag}

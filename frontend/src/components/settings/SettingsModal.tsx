@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useEffect, useRef, useState } from "react";
+import { LOCALE_OPTIONS, useI18n } from "../../i18n";
 import { useBackupStore } from "../../stores/useBackupStore";
 import { useDeleteConfirmStore } from "../../stores/useDeleteConfirmStore";
 import { useProjectStore } from "../../stores/useProjectStore";
@@ -20,6 +21,7 @@ import {
   BackupDriveIcon,
   CloseIcon,
   FolderVaultIcon,
+  GlobeIcon,
   PaletteIcon,
   SettingsGearIcon,
   ShieldLockIcon,
@@ -32,13 +34,15 @@ const STUDIO_GITHUB_URL =
   "https://github.com/OpenforEveryone-Fu-The-Corpos/SaveThePlan";
 
 export const SettingsModal: React.FC = () => {
+  const { t, locale } = useI18n();
+
   const isOpen = useSettingsStore((s) => s.isSettingsOpen);
   const closeSettings = useSettingsStore((s) => s.closeSettings);
 
   const vaultStatus = useProjectStore((s) => s.vaultStatus);
   const openVaultInExplorer = useProjectStore((s) => s.openVaultInExplorer);
   const themeSettings = useThemeStore((s) => s.settings);
-  const updateThemeSettings = useThemeStore((s) => s.updateThemeSettings);
+  const patchThemeSettings = useThemeStore((s) => s.patchThemeSettings);
   const openThemeStudio = useThemeStore((s) => s.openThemeStudio);
   const openBackupModal = useBackupStore((s) => s.openBackupModal);
   const openSecurityModal = useSecurityStore((s) => s.openSecurityModal);
@@ -86,33 +90,26 @@ export const SettingsModal: React.FC = () => {
     return null;
   }
 
-  const handleToggleCategoryColorTheme = () => {
-    void updateThemeSettings({
-      ...themeSettings,
-      categoryColorThemeEnabled: !themeSettings.categoryColorThemeEnabled,
-    });
-  };
-
   return (
     <div className="modal-backdrop" onClick={closeSettings}>
       <div
         className="modal-card"
-        style={{ maxWidth: "490px" }}
+        style={{ maxWidth: "510px" }}
         role="dialog"
         aria-modal="true"
-        aria-label="Settings"
+        aria-label={t("settings.title")}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <SettingsGearIcon size={15} />
-            <h2 className="modal-title">Settings</h2>
+            <h2 className="modal-title">{t("settings.title")}</h2>
           </div>
 
           <button
             type="button"
             className="icon-action-btn"
-            aria-label="Close Settings"
+            aria-label={t("common.close")}
             onClick={closeSettings}
           >
             <CloseIcon size={15} />
@@ -122,6 +119,7 @@ export const SettingsModal: React.FC = () => {
         <div className="modal-body" style={{ gap: "10px" }}>
           <div className="surface-panel">
             <div className="surface-panel-body" style={{ gap: "10px", padding: "10px 12px" }}>
+              {/* Language Selector */}
               <div
                 style={{
                   display: "flex",
@@ -132,23 +130,69 @@ export const SettingsModal: React.FC = () => {
               >
                 <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
                   <span style={{ marginTop: "2px", color: "var(--accent)" }}>
-                    <PaletteIcon size={15} />
+                    <GlobeIcon size={15} />
                   </span>
                   <div>
                     <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-primary)" }}>
-                      Category &amp; Channel Color Themes
+                      {t("settings.languageTitle")}
                     </div>
                     <div style={{ fontSize: "11px", color: "var(--text-muted)", lineHeight: 1.35 }}>
-                      Automatically tint workspace surfaces, gradients, and accents with the selected category or channel color (Default: On)
+                      {t("settings.languageDesc")}
+                    </div>
+                  </div>
+                </div>
+                <select
+                  aria-label={t("settings.languageTitle")}
+                  className="form-input"
+                  style={{ width: "160px", height: "30px", flexShrink: 0 }}
+                  value={locale}
+                  onChange={(e) => {
+                    void patchThemeSettings({ language: e.target.value });
+                  }}
+                >
+                  {LOCALE_OPTIONS.map((opt) => (
+                    <option key={opt.code} value={opt.code}>
+                      {opt.nativeName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ height: "1px", backgroundColor: "var(--border-subtle)" }} />
+
+              {/* Channel Entry Counts Toggle */}
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "12px",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "flex-start", gap: "8px" }}>
+                  <span style={{ marginTop: "2px", color: "var(--accent)", fontFamily: "var(--font-mono)", fontWeight: 800, fontSize: "13px", width: "15px", textAlign: "center" }}>
+                    #
+                  </span>
+                  <div>
+                    <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-primary)" }}>
+                      {t("settings.entryCountsTitle")}
+                    </div>
+                    <div style={{ fontSize: "11px", color: "var(--text-muted)", lineHeight: 1.35 }}>
+                      {t("settings.entryCountsDesc")}
                     </div>
                   </div>
                 </div>
                 <button
                   type="button"
                   role="switch"
-                  aria-checked={themeSettings.categoryColorThemeEnabled}
-                  className={`fluent-switch ${themeSettings.categoryColorThemeEnabled ? "is-on" : ""}`}
-                  onClick={handleToggleCategoryColorTheme}
+                  aria-checked={themeSettings.showChannelEntryCounts}
+                  aria-label={t("settings.entryCountsTitle")}
+                  className={`fluent-switch ${themeSettings.showChannelEntryCounts ? "is-on" : ""}`}
+                  onClick={() => {
+                    void patchThemeSettings({
+                      showChannelEntryCounts: !themeSettings.showChannelEntryCounts,
+                    });
+                  }}
                 >
                   <span className="fluent-switch-thumb" />
                 </button>
@@ -156,6 +200,7 @@ export const SettingsModal: React.FC = () => {
 
               <div style={{ height: "1px", backgroundColor: "var(--border-subtle)" }} />
 
+              {/* Delete Confirmation Warnings */}
               <div
                 style={{
                   display: "flex",
@@ -175,12 +220,12 @@ export const SettingsModal: React.FC = () => {
                   </span>
                   <div>
                     <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-primary)" }}>
-                      Delete Confirmation Warnings
+                      {t("settings.deleteWarningsTitle")}
                     </div>
                     <div style={{ fontSize: "11px", color: "var(--text-muted)", lineHeight: 1.35 }}>
                       {suppressDeleteWarnings
-                        ? "Muted for this session — click switch to ask before deletions again"
-                        : "Always ask before deleting servers, categories, channels, tasks, or entries"}
+                        ? t("settings.deleteWarningsMuted")
+                        : t("settings.deleteWarningsActive")}
                     </div>
                   </div>
                 </div>
@@ -188,6 +233,7 @@ export const SettingsModal: React.FC = () => {
                   type="button"
                   role="switch"
                   aria-checked={!suppressDeleteWarnings}
+                  aria-label={t("settings.deleteWarningsTitle")}
                   className={`fluent-switch ${!suppressDeleteWarnings ? "is-on" : ""}`}
                   onClick={() => setSuppressDeleteWarnings(!suppressDeleteWarnings)}
                 >
@@ -211,10 +257,10 @@ export const SettingsModal: React.FC = () => {
                   <PaletteIcon size={15} />
                   <div>
                     <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-primary)" }}>
-                      Server &amp; Global Appearance Studio
+                      {t("settings.appearanceTitle")}
                     </div>
                     <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                      Per-server designs, 20 palettes, corners, gradients, and text size
+                      {t("settings.appearanceDesc")}
                     </div>
                   </div>
                 </div>
@@ -227,7 +273,7 @@ export const SettingsModal: React.FC = () => {
                     openThemeStudio("project");
                   }}
                 >
-                  Open
+                  {t("common.open")}
                 </button>
               </div>
 
@@ -245,10 +291,10 @@ export const SettingsModal: React.FC = () => {
                   <BackupDriveIcon size={15} />
                   <div>
                     <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-primary)" }}>
-                      Multi Path Backups and Vault
+                      {t("settings.backupsTitle")}
                     </div>
                     <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                      BLAKE3 verified snapshots and portable vault relocation
+                      {t("settings.backupsDesc")}
                     </div>
                   </div>
                 </div>
@@ -261,7 +307,7 @@ export const SettingsModal: React.FC = () => {
                     void openBackupModal();
                   }}
                 >
-                  Open
+                  {t("common.open")}
                 </button>
               </div>
 
@@ -279,10 +325,10 @@ export const SettingsModal: React.FC = () => {
                   <ShieldLockIcon size={15} />
                   <div>
                     <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-primary)" }}>
-                      Workspace Lock and Privacy
+                      {t("settings.securityTitle")}
                     </div>
                     <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                      Password lock (no disk encryption), window shield, and decoy data
+                      {t("settings.securityDesc")}
                     </div>
                   </div>
                 </div>
@@ -295,7 +341,7 @@ export const SettingsModal: React.FC = () => {
                     void openSecurityModal();
                   }}
                 >
-                  Open
+                  {t("common.open")}
                 </button>
               </div>
             </div>
@@ -312,7 +358,7 @@ export const SettingsModal: React.FC = () => {
                 }}
               >
                 <span style={{ fontSize: "11.5px", fontWeight: 700, color: "var(--text-secondary)" }}>
-                  Active Local Vault
+                  {t("settings.activeVault")}
                 </span>
                 <button
                   type="button"
@@ -323,7 +369,7 @@ export const SettingsModal: React.FC = () => {
                   }}
                 >
                   <FolderVaultIcon size={12} />
-                  <span>Explorer</span>
+                  <span>{t("common.open")}</span>
                 </button>
               </div>
               <div
@@ -334,7 +380,7 @@ export const SettingsModal: React.FC = () => {
                   wordBreak: "break-all",
                 }}
               >
-                {vaultStatus?.activeVaultDir ?? "Local Vault"}
+                {vaultStatus?.activeVaultDir ?? t("sidebar.localVault")}
               </div>
             </div>
           </div>
@@ -406,7 +452,9 @@ export const SettingsModal: React.FC = () => {
                     }}
                   >
                     <span>
-                      {copiedLink === "website" ? "Copied Website" : "Copy Website"}
+                      {copiedLink === "website"
+                        ? t("settings.copiedWebsite")
+                        : t("settings.copyWebsite")}
                     </span>
                   </button>
                   <button
@@ -419,7 +467,9 @@ export const SettingsModal: React.FC = () => {
                     }}
                   >
                     <span>
-                      {copiedLink === "youtube" ? "Copied YouTube" : "Copy YouTube"}
+                      {copiedLink === "youtube"
+                        ? t("settings.copiedYoutube")
+                        : t("settings.copyYoutube")}
                     </span>
                   </button>
                   <button
@@ -432,7 +482,9 @@ export const SettingsModal: React.FC = () => {
                     }}
                   >
                     <span>
-                      {copiedLink === "github" ? "Copied GitHub" : "Copy GitHub"}
+                      {copiedLink === "github"
+                        ? t("settings.copiedGithub")
+                        : t("settings.copyGithub")}
                     </span>
                   </button>
                 </div>
@@ -453,7 +505,7 @@ export const SettingsModal: React.FC = () => {
             style={{ height: "28px" }}
             onClick={closeSettings}
           >
-            Close
+            {t("common.close")}
           </button>
         </div>
       </div>

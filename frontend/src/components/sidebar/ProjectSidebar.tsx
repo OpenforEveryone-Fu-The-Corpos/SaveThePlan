@@ -8,7 +8,8 @@
 // in all copies and derivative works.
 // ============================================================================
 
-import React from "react";
+import React, { useRef, useState } from "react";
+import { useI18n } from "../../i18n";
 import {
   type ContextMenuEntry,
   useContextMenuStore,
@@ -28,8 +29,10 @@ import type {
   CategoryPlacementInput,
 } from "../../types/workspace";
 import {
+  ArchiveIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  EditIcon,
   ExternalWindowIcon,
   FolderVaultIcon,
   KanbanIcon,
@@ -37,15 +40,24 @@ import {
   OverviewIcon,
   PaletteIcon,
   PlusIcon,
+  RestoreIcon,
   StarHighlightIcon,
+  TrashIcon,
 } from "../icons/LocalIcons";
 import { DismissibleError } from "../shell/DismissibleError";
 
+const SIDEBAR_MIN_WIDTH = 190;
+const SIDEBAR_MAX_WIDTH = 440;
+const SIDEBAR_DEFAULT_WIDTH = 256;
+
 export const ProjectSidebar: React.FC = () => {
+  const { t } = useI18n();
+
   const projects = useProjectStore((s) => s.projects);
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const categoryGroups = useProjectStore((s) => s.categoryGroups);
   const categories = useProjectStore((s) => s.categories);
+  const archivedCategories = useProjectStore((s) => s.archivedCategories);
   const activeCategoryId = useProjectStore((s) => s.activeCategoryId);
   const stageMode = useProjectStore((s) => s.stageMode);
 
@@ -70,9 +82,9 @@ export const ProjectSidebar: React.FC = () => {
   const toggleCategoryHighlighted = useProjectStore(
     (s) => s.toggleCategoryHighlighted,
   );
-  const setCategoryColor = useProjectStore((s) => s.setCategoryColor);
-  const setCategoryGroupColor = useProjectStore((s) => s.setCategoryGroupColor);
   const reorderCategoryGroups = useProjectStore((s) => s.reorderCategoryGroups);
+  const archiveCategory = useProjectStore((s) => s.archiveCategory);
+  const unarchiveCategory = useProjectStore((s) => s.unarchiveCategory);
   const deleteCategory = useProjectStore((s) => s.deleteCategory);
   const deleteCategoryGroup = useProjectStore((s) => s.deleteCategoryGroup);
   const moveAndReorderCategories = useProjectStore(
@@ -82,12 +94,90 @@ export const ProjectSidebar: React.FC = () => {
   const errorMessage = useProjectStore((s) => s.errorMessage);
   const clearError = useProjectStore((s) => s.clearError);
 
+  const themeSettings = useThemeStore((s) => s.settings);
   const openThemeStudio = useThemeStore((s) => s.openThemeStudio);
+  const previewSidebarWidthPx = useThemeStore((s) => s.previewSidebarWidthPx);
+  const patchThemeSettings = useThemeStore((s) => s.patchThemeSettings);
+
   const openContextMenu = useContextMenuStore((s) => s.openContextMenu);
   const requestDeleteConfirm = useDeleteConfirmStore((s) => s.requestDeleteConfirm);
   const hoverTarget = useDragStore((s) => s.hoverTarget);
 
+  const [isArchivedExpanded, setIsArchivedExpanded] = useState(false);
+  const [isResizing, setIsResizing] = useState(false);
+  const resizeStartXRef = useRef(0);
+  const resizeStartWidthRef = useRef(SIDEBAR_DEFAULT_WIDTH);
+  const latestWidthRef = useRef(SIDEBAR_DEFAULT_WIDTH);
+
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
+
+  const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+
+    const startWidth = themeSettings.sidebarWidthPx;
+    resizeStartXRef.current = e.clientX;
+    resizeStartWidthRef.current = startWidth;
+    latestWidthRef.current = startWidth;
+    setIsResizing(true);
+
+    const targetEl = e.currentTarget;
+    targetEl.setPointerCapture(e.pointerId);
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const delta = moveEvent.clientX - resizeStartXRef.current;
+      const next = Math.round(
+        Math.min(
+          SIDEBAR_MAX_WIDTH,
+          Math.max(SIDEBAR_MIN_WIDTH, resizeStartWidthRef.current + delta),
+        ),
+      );
+      latestWidthRef.current = next;
+      previewSidebarWidthPx(next);
+    };
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+      setIsResizing(false);
+      if (targetEl.hasPointerCapture(e.pointerId)) {
+        targetEl.releasePointerCapture(e.pointerId);
+      }
+    };
+
+    const onPointerUp = () => {
+      cleanup();
+      const finalWidth = latestWidthRef.current;
+      if (finalWidth !== startWidth) {
+        void patchThemeSettings({ sidebarWidthPx: finalWidth });
+      }
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+  };
+
+  const handleResizeDoubleClick = () => {
+    previewSidebarWidthPx(SIDEBAR_DEFAULT_WIDTH);
+    void patchThemeSettings({ sidebarWidthPx: SIDEBAR_DEFAULT_WIDTH });
+  };
+
+  const resizeHandle = (
+    <div
+      className={`sidebar-resize-handle ${isResizing ? "is-resizing" : ""}`}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t("sidebar.resizeTooltip")}
+      title={t("sidebar.resizeTooltip")}
+      onPointerDown={handleResizePointerDown}
+      onDoubleClick={handleResizeDoubleClick}
+    />
+  );
 
   /* Refusals of project, channel, and vault actions, for example a delete blocked by an open file */
   const errorBanner = errorMessage ? (
@@ -103,15 +193,13 @@ export const ProjectSidebar: React.FC = () => {
       <aside className="project-sidebar">
         <div className="sidebar-project-header">
           <div>
-            <div className="sidebar-project-name">No Active Project</div>
-            <div className="sidebar-project-subtitle">Local Workspace</div>
+            <div className="sidebar-project-name">{t("sidebar.noActiveProject")}</div>
+            <div className="sidebar-project-subtitle">{t("sidebar.localWorkspace")}</div>
           </div>
         </div>
         {errorBanner}
         <div className="empty-state-box">
-          <p className="empty-state-desc">
-            Select the plus button on the left rail to create your first Local Project.
-          </p>
+          <p className="empty-state-desc">{t("sidebar.emptyHint")}</p>
         </div>
         <div className="sidebar-vault-footer">
           <button
@@ -123,11 +211,14 @@ export const ProjectSidebar: React.FC = () => {
           >
             <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
               <FolderVaultIcon size={14} />
-              <span>Local Vault</span>
+              <span>{t("sidebar.localVault")}</span>
             </span>
-            <span style={{ fontSize: "10.5px", color: "var(--text-muted)" }}>Open</span>
+            <span style={{ fontSize: "10.5px", color: "var(--text-muted)" }}>
+              {t("common.open")}
+            </span>
           </button>
         </div>
+        {resizeHandle}
       </aside>
     );
   }
@@ -255,77 +346,64 @@ export const ProjectSidebar: React.FC = () => {
     void reorderCategoryGroups(activeProjectId, without);
   };
 
+  const confirmDeleteChannel = (cat: Category) => {
+    requestDeleteConfirm({
+      title: t("deleteConfirm.channelTitle"),
+      targetName: `# ${cat.name}`,
+      description: t("deleteConfirm.channelDesc", { name: cat.name }),
+      confirmLabel: t("deleteConfirm.channelConfirm"),
+      severity: "critical",
+      onConfirm: () => deleteCategory(cat.id),
+    });
+  };
+
+  const confirmDeleteGroup = (grp: CategoryGroup) => {
+    requestDeleteConfirm({
+      title: t("deleteConfirm.groupTitle"),
+      targetName: grp.name,
+      description: t("deleteConfirm.groupDesc", { name: grp.name }),
+      confirmLabel: t("deleteConfirm.groupConfirm"),
+      severity: "critical",
+      onConfirm: () => deleteCategoryGroup(grp.id),
+    });
+  };
+
+  /* Streamlined server header menu containing only the 4 essential server actions */
   const openProjectHeaderMenu = (x: number, y: number) => {
     openContextMenu(
       x,
       y,
       [
         {
-          id: "proj_overview",
-          label: "Project Overview",
-          checked: stageMode === "overview",
-          onSelect: () => setStageMode("overview"),
-        },
-        {
-          id: "proj_plan",
-          label: "Project Plan",
-          checked: stageMode === "kanban",
-          onSelect: () => setStageMode("kanban"),
-        },
-        {
-          id: "proj_plan_win",
-          label: "Open Project Plan in Window",
-          onSelect: () => {
-            void openProjectPlanWindow(activeProject.id);
-          },
-        },
-        {
-          id: "new_chan",
-          label: "New Text Channel",
-          separatorBefore: true,
-          onSelect: () => openCreateCategoryModal(null),
-        },
-        {
-          id: "new_grp",
-          label: "New Category Group",
-          onSelect: openCreateCategoryGroupModal,
-        },
-        {
-          id: "open_vault",
-          label: "Open Local Vault in Explorer",
-          onSelect: () => {
-            void openVaultInExplorer();
-          },
-        },
-        {
           id: "server_theme",
-          label: "Server Appearance & Theme",
-          separatorBefore: true,
+          label: t("sidebar.serverAppearance"),
           onSelect: () => openThemeStudio("project"),
         },
         {
           id: "edit_proj",
-          label: "Edit Project",
+          label: t("sidebar.editProject"),
           onSelect: () => openEditProjectModal(activeProject),
         },
         {
           id: "arch_proj",
-          label: "Archive Project",
+          label: t("sidebar.archiveProject"),
           onSelect: () => {
             void archiveProject(activeProject.id);
           },
         },
         {
           id: "del_proj",
-          label: "Delete Project",
+          label: t("sidebar.deleteProject"),
           danger: true,
           separatorBefore: true,
           onSelect: () => {
             requestDeleteConfirm({
-              title: "Delete Server Project?",
+              title: t("deleteConfirm.projectTitle"),
               targetName: activeProject.name,
-              description: `Permanently deletes "${activeProject.name}", all category groups, channels, stream entries, attachments, and Project Plan tasks from your Local Vault. This cannot be undone.`,
-              confirmLabel: "Delete Server",
+              description: t("deleteConfirm.projectDesc", {
+                name: activeProject.name,
+              }),
+              confirmLabel: t("deleteConfirm.projectConfirm"),
               severity: "critical",
               onConfirm: () => deleteProject(activeProject.id),
             });
@@ -343,30 +421,32 @@ export const ProjectSidebar: React.FC = () => {
     e.preventDefault();
     e.stopPropagation();
 
-    const moveEntries: ContextMenuEntry[] = [
-      {
-        id: "move_root",
-        label: "Top Level (Ungrouped)",
-        separatorBefore: true,
-        sectionLabel: "Move to Group",
-        checked: cat.groupId === null,
-        onSelect: () => {
-          if (cat.groupId !== null) {
-            moveChannelDirect(cat.id, null);
-          }
-        },
-      },
-      ...categoryGroups.map((grp) => ({
-        id: `move_grp_${grp.id}`,
-        label: grp.name,
-        checked: cat.groupId === grp.id,
-        onSelect: () => {
-          if (cat.groupId !== grp.id) {
-            moveChannelDirect(cat.id, grp.id);
-          }
-        },
-      })),
-    ];
+    const moveEntries: ContextMenuEntry[] =
+      categoryGroups.length > 0
+        ? [
+            {
+              id: "move_root",
+              label: t("categoryModal.ungrouped"),
+              separatorBefore: true,
+              checked: cat.groupId === null,
+              onSelect: () => {
+                if (cat.groupId !== null) {
+                  moveChannelDirect(cat.id, null);
+                }
+              },
+            },
+            ...categoryGroups.map((grp) => ({
+              id: `move_grp_${grp.id}`,
+              label: grp.name,
+              checked: cat.groupId === grp.id,
+              onSelect: () => {
+                if (cat.groupId !== grp.id) {
+                  moveChannelDirect(cat.id, grp.id);
+                }
+              },
+            })),
+          ]
+        : [];
 
     openContextMenu(
       e.clientX,
@@ -374,7 +454,9 @@ export const ProjectSidebar: React.FC = () => {
       [
         {
           id: "highlight_chan",
-          label: cat.isHighlighted ? "Remove Highlight" : "Highlight Channel",
+          label: cat.isHighlighted
+            ? t("sidebar.removeHighlight")
+            : t("sidebar.highlightChannel"),
           checked: cat.isHighlighted,
           onSelect: () => {
             void toggleCategoryHighlighted(cat);
@@ -382,36 +464,23 @@ export const ProjectSidebar: React.FC = () => {
         },
         {
           id: "rename_chan",
-          label: "Edit Channel & Color",
+          label: t("sidebar.renameChannel"),
           onSelect: () => openEditCategoryModal(cat),
         },
-        ...(cat.colorHex
-          ? [
-              {
-                id: "clear_chan_color",
-                label: "Reset Channel Color",
-                onSelect: () => {
-                  void setCategoryColor(cat.id, null);
-                },
-              },
-            ]
-          : []),
+        {
+          id: "archive_chan",
+          label: t("sidebar.archiveChannel"),
+          onSelect: () => {
+            void archiveCategory(cat);
+          },
+        },
         ...moveEntries,
         {
           id: "delete_chan",
-          label: "Delete Channel",
+          label: t("sidebar.deleteChannel"),
           danger: true,
           separatorBefore: true,
-          onSelect: () => {
-            requestDeleteConfirm({
-              title: "Delete Channel?",
-              targetName: `# ${cat.name}`,
-              description: `Permanently deletes #${cat.name} along with all stream entries and unreferenced local attachments inside it.`,
-              confirmLabel: "Delete Channel",
-              severity: "critical",
-              onConfirm: () => deleteCategory(cat.id),
-            });
-          },
+          onSelect: () => confirmDeleteChannel(cat),
         },
       ],
       `# ${cat.name}`,
@@ -430,47 +499,29 @@ export const ProjectSidebar: React.FC = () => {
       [
         {
           id: "toggle_collapse",
-          label: grp.isCollapsed ? "Expand Group" : "Collapse Group",
+          label: grp.isCollapsed
+            ? t("sidebar.expandGroup")
+            : t("sidebar.collapseGroup"),
           onSelect: () => {
             void toggleCategoryGroupCollapsed(grp);
           },
         },
         {
           id: "add_chan_in_grp",
-          label: "New Channel in Group",
+          label: t("sidebar.addChannelInGroup"),
           onSelect: () => openCreateCategoryModal(grp.id),
         },
         {
           id: "rename_grp",
-          label: "Edit Group & Color",
+          label: t("sidebar.renameGroup"),
           onSelect: () => openEditCategoryGroupModal(grp),
         },
-        ...(grp.colorHex
-          ? [
-              {
-                id: "clear_grp_color",
-                label: "Reset Group Color",
-                onSelect: () => {
-                  void setCategoryGroupColor(grp.id, null);
-                },
-              },
-            ]
-          : []),
         {
           id: "delete_grp",
-          label: "Delete Group (Keep Channels)",
+          label: t("sidebar.deleteGroup"),
           danger: true,
           separatorBefore: true,
-          onSelect: () => {
-            requestDeleteConfirm({
-              title: "Delete Category Group?",
-              targetName: grp.name,
-              description: `Deletes the "${grp.name}" group folder. Channels inside this group are kept safely and moved to Top Level (Ungrouped).`,
-              confirmLabel: "Delete Group",
-              severity: "critical",
-              onConfirm: () => deleteCategoryGroup(grp.id),
-            });
-          },
+          onSelect: () => confirmDeleteGroup(grp),
         },
       ],
       grp.name,
@@ -485,31 +536,16 @@ export const ProjectSidebar: React.FC = () => {
       [
         {
           id: "new_chan_bg",
-          label: "New Text Channel",
+          label: t("sidebar.newChannel"),
           onSelect: () => openCreateCategoryModal(null),
         },
         {
           id: "new_grp_bg",
-          label: "New Category Group",
+          label: t("sidebar.newGroup"),
           onSelect: openCreateCategoryGroupModal,
         },
-        {
-          id: "plan_win_bg",
-          label: "Open Project Plan in Window",
-          separatorBefore: true,
-          onSelect: () => {
-            void openProjectPlanWindow(activeProject.id);
-          },
-        },
-        {
-          id: "vault_bg",
-          label: "Open Local Vault in Explorer",
-          onSelect: () => {
-            void openVaultInExplorer();
-          },
-        },
       ],
-      "Channels",
+      t("sidebar.channels"),
     );
   };
 
@@ -587,24 +623,21 @@ export const ProjectSidebar: React.FC = () => {
           </span>
         </div>
 
-        <span
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "3px",
-            flexShrink: 0,
-          }}
-        >
+        <span className="sidebar-channel-trailing">
           {cat.isHighlighted && (
             <span
               className="sidebar-highlight-star"
-              title="Highlighted channel"
+              title={t("sidebar.highlightedTooltip")}
               style={{
                 color: effectiveChannelColor ?? "var(--accent)",
               }}
             >
               <StarHighlightIcon size={11} filled={true} />
             </span>
+          )}
+
+          {themeSettings.showChannelEntryCounts && cat.entryCount > 0 && (
+            <span className="sidebar-channel-count">{cat.entryCount}</span>
           )}
 
           <span
@@ -615,11 +648,22 @@ export const ProjectSidebar: React.FC = () => {
             <button
               type="button"
               className="icon-action-btn"
-              style={{ width: "20px", height: "20px" }}
-              title="Channel Options"
-              onClick={(e) => handleChannelContextMenu(e, cat)}
+              style={{ width: "22px", height: "22px" }}
+              title={t("sidebar.renameChannel")}
+              aria-label={t("sidebar.renameChannel")}
+              onClick={() => openEditCategoryModal(cat)}
             >
-              <MoreHorizontalIcon size={13} />
+              <EditIcon size={12.5} />
+            </button>
+            <button
+              type="button"
+              className="icon-action-btn is-danger"
+              style={{ width: "22px", height: "22px" }}
+              title={t("sidebar.deleteChannel")}
+              aria-label={t("sidebar.deleteChannel")}
+              onClick={() => confirmDeleteChannel(cat)}
+            >
+              <TrashIcon size={12.5} />
             </button>
           </span>
         </span>
@@ -628,11 +672,19 @@ export const ProjectSidebar: React.FC = () => {
   };
 
   const isRootZoneHovered = hoverTarget?.targetKind === "root_zone";
+  const hasActiveServerTheme =
+    themeSettings.serverThemesEnabled &&
+    Boolean(
+      activeProject.themePresetId ||
+        activeProject.themeAccentHex ||
+        activeProject.themeCornerStyle ||
+        activeProject.themeGradientMode,
+    );
 
   return (
     <aside
       className="project-sidebar"
-      aria-label="Project Structure"
+      aria-label={activeProject.name}
       onContextMenu={handleSidebarEmptyContextMenu}
     >
       <div
@@ -646,24 +698,27 @@ export const ProjectSidebar: React.FC = () => {
         <div style={{ minWidth: 0 }}>
           <div className="sidebar-project-name">{activeProject.name}</div>
           <div className="sidebar-project-subtitle">
-            {activeProject.themePresetId ? "Custom Server Theme" : "Local Project"}
+            {hasActiveServerTheme
+              ? t("sidebar.customServerTheme")
+              : t("sidebar.globalTheme")}
           </div>
         </div>
 
-        <div style={{ display: "inline-flex", alignItems: "center", gap: "2px" }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}>
           <button
             type="button"
             className="icon-action-btn"
-            title="Server Appearance & Theme"
+            title={t("sidebar.serverAppearance")}
+            aria-label={t("sidebar.serverAppearance")}
             onClick={() => openThemeStudio("project")}
           >
-            <PaletteIcon size={14} />
+            <PaletteIcon size={15} />
           </button>
 
           <button
             type="button"
             className="icon-action-btn"
-            aria-label="Project Menu"
+            aria-label={activeProject.name}
             onClick={(e) => {
               e.stopPropagation();
               const rect = e.currentTarget.getBoundingClientRect();
@@ -678,7 +733,7 @@ export const ProjectSidebar: React.FC = () => {
       {errorBanner}
 
       <div className="sidebar-nav-cards">
-        <div style={{ display: "flex", alignItems: "center", gap: "3px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
           <button
             type="button"
             style={{ flex: 1 }}
@@ -693,34 +748,35 @@ export const ProjectSidebar: React.FC = () => {
                 [
                   {
                     id: "open_plan_inline",
-                    label: "Open Project Plan Here",
+                    label: t("sidebar.openPlanHere"),
                     checked: stageMode === "kanban",
                     onSelect: () => setStageMode("kanban"),
                   },
                   {
                     id: "open_plan_second_win",
-                    label: "Open in Dedicated Second Window",
+                    label: t("sidebar.openPlanWindow"),
                     onSelect: () => {
                       void openProjectPlanWindow(activeProject.id);
                     },
                   },
                 ],
-                "Project Plan",
+                t("sidebar.projectPlan"),
               );
             }}
           >
-            <KanbanIcon size={14} />
-            <span>Project Plan</span>
+            <KanbanIcon size={15} />
+            <span>{t("sidebar.projectPlan")}</span>
           </button>
           <button
             type="button"
-            className="icon-action-btn"
-            title="Open Project Plan in dedicated second window"
+            className="icon-action-btn sidebar-nav-ext-btn"
+            title={t("sidebar.openPlanWindow")}
+            aria-label={t("sidebar.openPlanWindow")}
             onClick={() => {
               void openProjectPlanWindow(activeProject.id);
             }}
           >
-            <ExternalWindowIcon size={13} />
+            <ExternalWindowIcon size={14} />
           </button>
         </div>
 
@@ -729,39 +785,43 @@ export const ProjectSidebar: React.FC = () => {
           className={`sidebar-nav-card ${stageMode === "overview" ? "is-active" : ""}`}
           onClick={() => setStageMode("overview")}
         >
-          <OverviewIcon size={14} />
-          <span>Overview</span>
+          <OverviewIcon size={15} />
+          <span>{t("sidebar.overview")}</span>
         </button>
       </div>
 
       <div className="sidebar-section-header" data-drop-root-zone="true">
-        <span>CHANNELS</span>
+        <span>{t("sidebar.channels")}</span>
         <div style={{ display: "flex", alignItems: "center", gap: "2px" }}>
           <button
             type="button"
             className="icon-action-btn"
-            style={{ width: "22px", height: "22px" }}
-            title="New Category Group"
+            style={{ width: "24px", height: "24px" }}
+            title={t("sidebar.newGroup")}
+            aria-label={t("sidebar.newGroup")}
             onClick={openCreateCategoryGroupModal}
           >
-            <FolderVaultIcon size={13} />
+            <FolderVaultIcon size={14} />
           </button>
           <button
             type="button"
             className="icon-action-btn"
-            style={{ width: "22px", height: "22px" }}
-            title="New Text Channel"
+            style={{ width: "24px", height: "24px" }}
+            title={t("sidebar.newChannel")}
+            aria-label={t("sidebar.newChannel")}
             onClick={() => openCreateCategoryModal(null)}
           >
-            <PlusIcon size={14} />
+            <PlusIcon size={15} />
           </button>
         </div>
       </div>
 
       <div className="sidebar-categories-list">
-        {categories.length === 0 && categoryGroups.length === 0 ? (
-          <div style={{ padding: "6px", fontSize: "11.5px", color: "var(--text-muted)" }}>
-            No channels yet. Click + or right click here to create a channel or group.
+        {categories.length === 0 &&
+        categoryGroups.length === 0 &&
+        archivedCategories.length === 0 ? (
+          <div style={{ padding: "8px 6px", fontSize: "12px", color: "var(--text-muted)" }}>
+            {t("sidebar.noChannelsYet")}
           </div>
         ) : (
           <>
@@ -857,7 +917,7 @@ export const ProjectSidebar: React.FC = () => {
                         type="button"
                         className="icon-action-btn"
                         style={{ width: "20px", height: "20px" }}
-                        title={`Add channel inside ${grp.name}`}
+                        title={t("sidebar.addChannelInGroup")}
                         onClick={() => openCreateCategoryModal(grp.id)}
                       >
                         <PlusIcon size={12} />
@@ -866,10 +926,19 @@ export const ProjectSidebar: React.FC = () => {
                         type="button"
                         className="icon-action-btn"
                         style={{ width: "20px", height: "20px" }}
-                        title="Group Options"
-                        onClick={(e) => handleGroupContextMenu(e, grp)}
+                        title={t("sidebar.renameGroup")}
+                        onClick={() => openEditCategoryGroupModal(grp)}
                       >
-                        <MoreHorizontalIcon size={12} />
+                        <EditIcon size={11.5} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-action-btn is-danger"
+                        style={{ width: "20px", height: "20px" }}
+                        title={t("sidebar.deleteGroup")}
+                        onClick={() => confirmDeleteGroup(grp)}
+                      >
+                        <TrashIcon size={11.5} />
                       </button>
                     </span>
                   </div>
@@ -878,6 +947,124 @@ export const ProjectSidebar: React.FC = () => {
                 </div>
               );
             })}
+
+            {archivedCategories.length > 0 && (
+              <div className="sidebar-archived-section">
+                <button
+                  type="button"
+                  className="sidebar-archived-toggle"
+                  onClick={() => setIsArchivedExpanded((prev) => !prev)}
+                >
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                    {isArchivedExpanded ? (
+                      <ChevronDownIcon size={11} />
+                    ) : (
+                      <ChevronRightIcon size={11} />
+                    )}
+                    <ArchiveIcon size={12} />
+                    <span>
+                      {t("sidebar.archivedChannels", {
+                        count: archivedCategories.length,
+                      })}
+                    </span>
+                  </span>
+                </button>
+
+                {isArchivedExpanded && (
+                  <div className="sidebar-archived-list">
+                    {archivedCategories.map((cat) => {
+                      const isSelected =
+                        stageMode === "category" && activeCategoryId === cat.id;
+                      return (
+                        <div
+                          key={cat.id}
+                          className={`sidebar-category-row is-archived ${isSelected ? "is-active" : ""}`}
+                          onClick={() => selectCategory(cat.id)}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            openContextMenu(
+                              e.clientX,
+                              e.clientY,
+                              [
+                                {
+                                  id: "restore_chan",
+                                  label: t("sidebar.restoreChannel"),
+                                  onSelect: () => {
+                                    void unarchiveCategory(cat);
+                                  },
+                                },
+                                {
+                                  id: "delete_arch_chan",
+                                  label: t("sidebar.deleteChannel"),
+                                  danger: true,
+                                  separatorBefore: true,
+                                  onSelect: () => confirmDeleteChannel(cat),
+                                },
+                              ],
+                              `# ${cat.name}`,
+                            );
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              minWidth: 0,
+                              overflow: "hidden",
+                            }}
+                          >
+                            <span className="sidebar-category-symbol">#</span>
+                            <span
+                              style={{
+                                whiteSpace: "nowrap",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                              }}
+                            >
+                              {cat.name}
+                            </span>
+                          </div>
+
+                          <span
+                            className="sidebar-channel-trailing"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {themeSettings.showChannelEntryCounts && cat.entryCount > 0 && (
+                              <span className="sidebar-channel-count">{cat.entryCount}</span>
+                            )}
+                            <span className="sidebar-row-hover-tools">
+                              <button
+                                type="button"
+                                className="icon-action-btn"
+                                style={{ width: "22px", height: "22px" }}
+                                title={t("sidebar.restoreChannel")}
+                                aria-label={t("sidebar.restoreChannel")}
+                                onClick={() => {
+                                  void unarchiveCategory(cat);
+                                }}
+                              >
+                                <RestoreIcon size={12.5} />
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-action-btn is-danger"
+                                style={{ width: "22px", height: "22px" }}
+                                title={t("sidebar.deleteChannel")}
+                                aria-label={t("sidebar.deleteChannel")}
+                                onClick={() => confirmDeleteChannel(cat)}
+                              >
+                                <TrashIcon size={12.5} />
+                              </button>
+                            </span>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           </>
         )}
       </div>
@@ -886,18 +1073,22 @@ export const ProjectSidebar: React.FC = () => {
         <button
           type="button"
           className="vault-footer-btn"
-          title="Open active Local Vault folder in Windows Explorer"
+          title={t("sidebar.openVaultTooltip")}
           onClick={() => {
             void openVaultInExplorer();
           }}
         >
           <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
             <FolderVaultIcon size={14} />
-            <span>Local Vault</span>
+            <span>{t("sidebar.localVault")}</span>
           </span>
-          <span style={{ fontSize: "10.5px", color: "var(--text-muted)" }}>Explorer</span>
+          <span style={{ fontSize: "10.5px", color: "var(--text-muted)" }}>
+            {t("common.open")}
+          </span>
         </button>
       </div>
+
+      {resizeHandle}
     </aside>
   );
 };

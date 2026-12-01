@@ -28,15 +28,44 @@ import type {
 
 export type StructureModalMode = "channel" | "group";
 
+function splitProjects(all: Project[]): { active: Project[]; archived: Project[] } {
+  const active: Project[] = [];
+  const archived: Project[] = [];
+  for (const p of all) {
+    if (p.isArchived) {
+      archived.push(p);
+    } else {
+      active.push(p);
+    }
+  }
+  return { active, archived };
+}
+
+function splitCategories(all: Category[]): { active: Category[]; archived: Category[] } {
+  const active: Category[] = [];
+  const archived: Category[] = [];
+  for (const c of all) {
+    if (c.isArchived) {
+      archived.push(c);
+    } else {
+      active.push(c);
+    }
+  }
+  return { active, archived };
+}
+
 interface ProjectStoreState {
   projects: Project[];
+  archivedProjects: Project[];
   categoryGroups: CategoryGroup[];
   categories: Category[];
+  archivedCategories: Category[];
   activeProjectId: string | null;
   activeCategoryId: string | null;
   stageMode: WorkspaceStageMode;
   vaultStatus: VaultStatusInfo | null;
 
+  isAllProjectsModalOpen: boolean;
   isProjectModalOpen: boolean;
   editingProject: Project | null;
 
@@ -56,18 +85,19 @@ interface ProjectStoreState {
   selectCategoryByName: (targetName: string) => boolean;
   openProjectPlanWindow: (projectId?: string | null) => Promise<void>;
 
+  openAllProjectsModal: () => void;
+  closeAllProjectsModal: () => void;
+
   openCreateProjectModal: () => void;
   openEditProjectModal: (project: Project) => void;
   closeProjectModal: () => void;
-  createProject: (
-    input: NewProjectInput,
-    createStarterChannel?: boolean,
-  ) => Promise<Project>;
+  createProject: (input: NewProjectInput) => Promise<Project>;
   updateProject: (input: UpdateProjectInput) => Promise<Project>;
   updateProjectTheme: (input: UpdateProjectThemeInput) => Promise<Project>;
   saveProjectOverview: (projectId: string, overviewMarkdown: string) => Promise<Project>;
   reorderProjects: (orderedIds: string[]) => Promise<void>;
   archiveProject: (projectId: string) => Promise<void>;
+  unarchiveProject: (projectId: string) => Promise<void>;
   deleteProject: (projectId: string) => Promise<void>;
 
   openCreateCategoryModal: (defaultGroupId?: string | null) => void;
@@ -78,8 +108,11 @@ interface ProjectStoreState {
 
   createCategory: (input: NewCategoryInput) => Promise<Category>;
   updateCategory: (input: UpdateCategoryInput) => Promise<Category>;
+  archiveCategory: (category: Category) => Promise<void>;
+  unarchiveCategory: (category: Category) => Promise<void>;
   toggleCategoryHighlighted: (category: Category) => Promise<void>;
   setCategoryColor: (categoryId: string, colorHex: string | null) => Promise<void>;
+  setCategoryEntryCount: (categoryId: string, count: number) => void;
   deleteCategory: (categoryId: string) => Promise<void>;
   moveAndReorderCategories: (
     projectId: string,
@@ -100,13 +133,16 @@ interface ProjectStoreState {
 
 export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
   projects: [],
+  archivedProjects: [],
   categoryGroups: [],
   categories: [],
+  archivedCategories: [],
   activeProjectId: null,
   activeCategoryId: null,
   stageMode: "overview",
   vaultStatus: null,
 
+  isAllProjectsModalOpen: false,
   isProjectModalOpen: false,
   editingProject: null,
 
@@ -120,16 +156,19 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
 
   initializeWorkspace: async (preferredProjectId = null) => {
     try {
-      const [projects, vaultStatus] = await Promise.all([
-        tauriClient.listProjects(false),
+      const [allProjects, vaultStatus] = await Promise.all([
+        tauriClient.listProjects(true),
         tauriClient.getVaultStatus(),
       ]);
+      const { active: projects, archived: archivedProjects } = splitProjects(allProjects);
 
       if (projects.length === 0) {
         set({
           projects: [],
+          archivedProjects,
           categoryGroups: [],
           categories: [],
+          archivedCategories: [],
           activeProjectId: null,
           activeCategoryId: null,
           stageMode: "overview",
@@ -144,16 +183,20 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
           ? projects.find((p) => p.id === preferredProjectId)
           : null) ?? projects[0];
 
-      const [categoryGroups, categories] = await Promise.all([
+      const [categoryGroups, allCategories] = await Promise.all([
         tauriClient.listCategoryGroups(chosenProject.id),
-        tauriClient.listCategories(chosenProject.id, false),
+        tauriClient.listCategories(chosenProject.id, true),
       ]);
+      const { active: categories, archived: archivedCategories } =
+        splitCategories(allCategories);
       const firstCat = categories[0] ?? null;
 
       set({
         projects,
+        archivedProjects,
         categoryGroups,
         categories,
+        archivedCategories,
         activeProjectId: chosenProject.id,
         activeCategoryId: firstCat ? firstCat.id : null,
         stageMode: firstCat ? "category" : "overview",
@@ -167,7 +210,8 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
 
   refreshWorkspaceSilently: async () => {
     try {
-      const projects = await tauriClient.listProjects(false);
+      const allProjects = await tauriClient.listProjects(true);
+      const { active: projects, archived: archivedProjects } = splitProjects(allProjects);
       const currentActiveId = get().activeProjectId;
       const activeProject =
         projects.find((p) => p.id === currentActiveId) ?? projects[0] ?? null;
@@ -175,29 +219,36 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
       if (!activeProject) {
         set({
           projects: [],
+          archivedProjects,
           categoryGroups: [],
           categories: [],
+          archivedCategories: [],
           activeProjectId: null,
           activeCategoryId: null,
         });
         return;
       }
 
-      const [categoryGroups, categories] = await Promise.all([
+      const [categoryGroups, allCategories] = await Promise.all([
         tauriClient.listCategoryGroups(activeProject.id),
-        tauriClient.listCategories(activeProject.id, false),
+        tauriClient.listCategories(activeProject.id, true),
       ]);
+      const { active: categories, archived: archivedCategories } =
+        splitCategories(allCategories);
 
       const currentCatId = get().activeCategoryId;
       const stillHasCat = currentCatId
-        ? categories.some((c) => c.id === currentCatId)
+        ? categories.some((c) => c.id === currentCatId) ||
+          archivedCategories.some((c) => c.id === currentCatId)
         : false;
       const fallbackCat = categories[0]?.id ?? null;
 
       set({
         projects,
+        archivedProjects,
         categoryGroups,
         categories,
+        archivedCategories,
         activeProjectId: activeProject.id,
         activeCategoryId: stillHasCat ? currentCatId : fallbackCat,
       });
@@ -208,15 +259,18 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
 
   selectProject: async (projectId: string) => {
     try {
-      const [categoryGroups, categories] = await Promise.all([
+      const [categoryGroups, allCategories] = await Promise.all([
         tauriClient.listCategoryGroups(projectId),
-        tauriClient.listCategories(projectId, false),
+        tauriClient.listCategories(projectId, true),
       ]);
+      const { active: categories, archived: archivedCategories } =
+        splitCategories(allCategories);
       const firstCat = categories[0] ?? null;
       set({
         activeProjectId: projectId,
         categoryGroups,
         categories,
+        archivedCategories,
         activeCategoryId: firstCat ? firstCat.id : null,
         stageMode: firstCat ? "category" : "overview",
         errorMessage: null,
@@ -259,6 +313,9 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
     }
   },
 
+  openAllProjectsModal: () => set({ isAllProjectsModalOpen: true }),
+  closeAllProjectsModal: () => set({ isAllProjectsModalOpen: false }),
+
   openCreateProjectModal: () => {
     set({ isProjectModalOpen: true, editingProject: null });
   },
@@ -271,29 +328,23 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
     set({ isProjectModalOpen: false, editingProject: null });
   },
 
-  createProject: async (input: NewProjectInput, createStarterChannel = false) => {
+  createProject: async (input: NewProjectInput) => {
     const created = await tauriClient.createProject(input);
-    if (createStarterChannel) {
-      try {
-        await tauriClient.createCategory({
-          projectId: created.id,
-          name: "general",
-          groupId: null,
-        });
-      } catch {
-        /* Starter channel creation is best-effort if vault rules intervene */
-      }
-    }
-    const [projects, categoryGroups, categories] = await Promise.all([
-      tauriClient.listProjects(false),
+    const [allProjects, categoryGroups, allCategories] = await Promise.all([
+      tauriClient.listProjects(true),
       tauriClient.listCategoryGroups(created.id),
-      tauriClient.listCategories(created.id, false),
+      tauriClient.listCategories(created.id, true),
     ]);
+    const { active: projects, archived: archivedProjects } = splitProjects(allProjects);
+    const { active: categories, archived: archivedCategories } =
+      splitCategories(allCategories);
     const firstCat = categories[0] ?? null;
     set({
       projects,
+      archivedProjects,
       categoryGroups,
       categories,
+      archivedCategories,
       activeProjectId: created.id,
       activeCategoryId: firstCat ? firstCat.id : null,
       stageMode: firstCat ? "category" : "overview",
@@ -306,9 +357,11 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
 
   updateProject: async (input: UpdateProjectInput) => {
     const updated = await tauriClient.updateProject(input);
-    const projects = await tauriClient.listProjects(false);
+    const allProjects = await tauriClient.listProjects(true);
+    const { active: projects, archived: archivedProjects } = splitProjects(allProjects);
     set({
       projects,
+      archivedProjects,
       isProjectModalOpen: false,
       editingProject: null,
       errorMessage: null,
@@ -333,8 +386,9 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
   reorderProjects: async (orderedIds: string[]) => {
     try {
       await tauriClient.reorderProjects(orderedIds);
-      const projects = await tauriClient.listProjects(false);
-      set({ projects, errorMessage: null });
+      const allProjects = await tauriClient.listProjects(true);
+      const { active: projects, archived: archivedProjects } = splitProjects(allProjects);
+      set({ projects, archivedProjects, errorMessage: null });
     } catch (err) {
       set({ errorMessage: extractErrorMessage(err) });
     }
@@ -343,21 +397,26 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
   archiveProject: async (projectId: string) => {
     try {
       await tauriClient.setProjectArchived(projectId, true);
-      const projects = await tauriClient.listProjects(false);
+      const allProjects = await tauriClient.listProjects(true);
+      const { active: projects, archived: archivedProjects } = splitProjects(allProjects);
       const currentActive = get().activeProjectId;
 
       if (currentActive === projectId) {
         const nextProj = projects[0] ?? null;
         if (nextProj) {
-          const [categoryGroups, categories] = await Promise.all([
+          const [categoryGroups, allCategories] = await Promise.all([
             tauriClient.listCategoryGroups(nextProj.id),
-            tauriClient.listCategories(nextProj.id, false),
+            tauriClient.listCategories(nextProj.id, true),
           ]);
+          const { active: categories, archived: archivedCategories } =
+            splitCategories(allCategories);
           const firstCat = categories[0] ?? null;
           set({
             projects,
+            archivedProjects,
             categoryGroups,
             categories,
+            archivedCategories,
             activeProjectId: nextProj.id,
             activeCategoryId: firstCat ? firstCat.id : null,
             stageMode: firstCat ? "category" : "overview",
@@ -366,8 +425,10 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
         } else {
           set({
             projects: [],
+            archivedProjects,
             categoryGroups: [],
             categories: [],
+            archivedCategories: [],
             activeProjectId: null,
             activeCategoryId: null,
             stageMode: "overview",
@@ -375,8 +436,36 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
           });
         }
       } else {
-        set({ projects, errorMessage: null });
+        set({ projects, archivedProjects, errorMessage: null });
       }
+    } catch (err) {
+      set({ errorMessage: extractErrorMessage(err) });
+    }
+  },
+
+  unarchiveProject: async (projectId: string) => {
+    try {
+      await tauriClient.setProjectArchived(projectId, false);
+      const allProjects = await tauriClient.listProjects(true);
+      const { active: projects, archived: archivedProjects } = splitProjects(allProjects);
+      const [categoryGroups, allCategories] = await Promise.all([
+        tauriClient.listCategoryGroups(projectId),
+        tauriClient.listCategories(projectId, true),
+      ]);
+      const { active: categories, archived: archivedCategories } =
+        splitCategories(allCategories);
+      const firstCat = categories[0] ?? null;
+      set({
+        projects,
+        archivedProjects,
+        categoryGroups,
+        categories,
+        archivedCategories,
+        activeProjectId: projectId,
+        activeCategoryId: firstCat ? firstCat.id : null,
+        stageMode: firstCat ? "category" : "overview",
+        errorMessage: null,
+      });
     } catch (err) {
       set({ errorMessage: extractErrorMessage(err) });
     }
@@ -386,21 +475,26 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
     /* The backend refuses before anything is deleted, for example while a file is in use */
     try {
       await tauriClient.deleteProject(projectId);
-      const projects = await tauriClient.listProjects(false);
+      const allProjects = await tauriClient.listProjects(true);
+      const { active: projects, archived: archivedProjects } = splitProjects(allProjects);
       const currentActive = get().activeProjectId;
 
       if (currentActive === projectId) {
         const nextProj = projects[0] ?? null;
         if (nextProj) {
-          const [categoryGroups, categories] = await Promise.all([
+          const [categoryGroups, allCategories] = await Promise.all([
             tauriClient.listCategoryGroups(nextProj.id),
-            tauriClient.listCategories(nextProj.id, false),
+            tauriClient.listCategories(nextProj.id, true),
           ]);
+          const { active: categories, archived: archivedCategories } =
+            splitCategories(allCategories);
           const firstCat = categories[0] ?? null;
           set({
             projects,
+            archivedProjects,
             categoryGroups,
             categories,
+            archivedCategories,
             activeProjectId: nextProj.id,
             activeCategoryId: firstCat ? firstCat.id : null,
             stageMode: firstCat ? "category" : "overview",
@@ -409,8 +503,10 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
         } else {
           set({
             projects: [],
+            archivedProjects,
             categoryGroups: [],
             categories: [],
+            archivedCategories: [],
             activeProjectId: null,
             activeCategoryId: null,
             stageMode: "overview",
@@ -418,7 +514,7 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
           });
         }
       } else {
-        set({ projects, errorMessage: null });
+        set({ projects, archivedProjects, errorMessage: null });
       }
     } catch (err) {
       set({ errorMessage: extractErrorMessage(err) });
@@ -476,13 +572,16 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
 
   createCategory: async (input: NewCategoryInput) => {
     const created = await tauriClient.createCategory(input);
-    const [categoryGroups, categories] = await Promise.all([
+    const [categoryGroups, allCategories] = await Promise.all([
       tauriClient.listCategoryGroups(input.projectId),
-      tauriClient.listCategories(input.projectId, false),
+      tauriClient.listCategories(input.projectId, true),
     ]);
+    const { active: categories, archived: archivedCategories } =
+      splitCategories(allCategories);
     set({
       categoryGroups,
       categories,
+      archivedCategories,
       activeCategoryId: created.id,
       stageMode: "category",
       isCategoryModalOpen: false,
@@ -495,19 +594,84 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
 
   updateCategory: async (input: UpdateCategoryInput) => {
     const updated = await tauriClient.updateCategory(input);
-    const [categoryGroups, categories] = await Promise.all([
+    const [categoryGroups, allCategories] = await Promise.all([
       tauriClient.listCategoryGroups(updated.projectId),
-      tauriClient.listCategories(updated.projectId, false),
+      tauriClient.listCategories(updated.projectId, true),
     ]);
+    const { active: categories, archived: archivedCategories } =
+      splitCategories(allCategories);
     set({
       categoryGroups,
       categories,
+      archivedCategories,
       isCategoryModalOpen: false,
       editingCategory: null,
       editingCategoryGroup: null,
       errorMessage: null,
     });
     return updated;
+  },
+
+  archiveCategory: async (category: Category) => {
+    try {
+      await tauriClient.updateCategory({
+        id: category.id,
+        name: category.name,
+        groupId: category.groupId,
+        colorHex: category.colorHex,
+        isHighlighted: category.isHighlighted,
+        sortOrder: category.sortOrder,
+        isArchived: true,
+      });
+      const allCategories = await tauriClient.listCategories(category.projectId, true);
+      const { active: categories, archived: archivedCategories } =
+        splitCategories(allCategories);
+      const wasActive = get().activeCategoryId === category.id;
+      const nextCat = categories[0] ?? null;
+      set({
+        categories,
+        archivedCategories,
+        activeCategoryId: wasActive
+          ? nextCat
+            ? nextCat.id
+            : null
+          : get().activeCategoryId,
+        stageMode: wasActive
+          ? nextCat
+            ? "category"
+            : "overview"
+          : get().stageMode,
+        errorMessage: null,
+      });
+    } catch (err) {
+      set({ errorMessage: extractErrorMessage(err) });
+    }
+  },
+
+  unarchiveCategory: async (category: Category) => {
+    try {
+      const updated = await tauriClient.updateCategory({
+        id: category.id,
+        name: category.name,
+        groupId: category.groupId,
+        colorHex: category.colorHex,
+        isHighlighted: category.isHighlighted,
+        sortOrder: category.sortOrder,
+        isArchived: false,
+      });
+      const allCategories = await tauriClient.listCategories(category.projectId, true);
+      const { active: categories, archived: archivedCategories } =
+        splitCategories(allCategories);
+      set({
+        categories,
+        archivedCategories,
+        activeCategoryId: updated.id,
+        stageMode: "category",
+        errorMessage: null,
+      });
+    } catch (err) {
+      set({ errorMessage: extractErrorMessage(err) });
+    }
   },
 
   toggleCategoryHighlighted: async (category: Category) => {
@@ -541,6 +705,17 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
     }
   },
 
+  setCategoryEntryCount: (categoryId: string, count: number) => {
+    set({
+      categories: get().categories.map((c) =>
+        c.id === categoryId ? { ...c, entryCount: count } : c,
+      ),
+      archivedCategories: get().archivedCategories.map((c) =>
+        c.id === categoryId ? { ...c, entryCount: count } : c,
+      ),
+    });
+  },
+
   deleteCategory: async (categoryId: string) => {
     const activeProjectId = get().activeProjectId;
     try {
@@ -549,14 +724,25 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
         set({ errorMessage: null });
         return;
       }
-      const categories = await tauriClient.listCategories(activeProjectId, false);
+      const allCategories = await tauriClient.listCategories(activeProjectId, true);
+      const { active: categories, archived: archivedCategories } =
+        splitCategories(allCategories);
       const wasActive = get().activeCategoryId === categoryId;
       const nextCat = categories[0] ?? null;
 
       set({
         categories,
-        activeCategoryId: wasActive ? (nextCat ? nextCat.id : null) : get().activeCategoryId,
-        stageMode: wasActive ? (nextCat ? "category" : "overview") : get().stageMode,
+        archivedCategories,
+        activeCategoryId: wasActive
+          ? nextCat
+            ? nextCat.id
+            : null
+          : get().activeCategoryId,
+        stageMode: wasActive
+          ? nextCat
+            ? "category"
+            : "overview"
+          : get().stageMode,
         errorMessage: null,
       });
     } catch (err) {
@@ -652,11 +838,13 @@ export const useProjectStore = create<ProjectStoreState>()((set, get) => ({
         set({ errorMessage: null });
         return;
       }
-      const [categoryGroups, categories] = await Promise.all([
+      const [categoryGroups, allCategories] = await Promise.all([
         tauriClient.listCategoryGroups(activeProjectId),
-        tauriClient.listCategories(activeProjectId, false),
+        tauriClient.listCategories(activeProjectId, true),
       ]);
-      set({ categoryGroups, categories, errorMessage: null });
+      const { active: categories, archived: archivedCategories } =
+        splitCategories(allCategories);
+      set({ categoryGroups, categories, archivedCategories, errorMessage: null });
     } catch (err) {
       set({ errorMessage: extractErrorMessage(err) });
     }

@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useEffect, useState } from "react";
+import { useI18n } from "../../i18n";
 import { extractErrorMessage, tauriClient } from "../../ipc/tauriClient";
 import { useLightboxStore } from "../../stores/useLightboxStore";
 import { formatBytesCompact } from "../../utils/mediaClassification";
@@ -24,6 +25,8 @@ import { DismissibleError } from "../shell/DismissibleError";
 /* Full screen local media lightbox viewer supporting images and HTML5 videos */
 
 export const MediaLightboxModal: React.FC = () => {
+  const { t } = useI18n();
+
   const isOpen = useLightboxStore((s) => s.isOpen);
   const items = useLightboxStore((s) => s.items);
   const activeIndex = useLightboxStore((s) => s.activeIndex);
@@ -112,7 +115,7 @@ export const MediaLightboxModal: React.FC = () => {
               }}
             >
               <FolderVaultIcon size={14} />
-              <span>Reveal in Explorer</span>
+              <span>{t("lightbox.revealInExplorer")}</span>
             </button>
           )}
 
@@ -120,7 +123,7 @@ export const MediaLightboxModal: React.FC = () => {
             type="button"
             className="icon-action-btn"
             style={{ width: "30px", height: "30px" }}
-            aria-label="Close Media Viewer"
+            aria-label={t("lightbox.closeViewer")}
             onClick={closeLightbox}
           >
             <CloseIcon size={16} />
@@ -148,7 +151,7 @@ export const MediaLightboxModal: React.FC = () => {
           <button
             type="button"
             className="media-lightbox-nav is-prev"
-            aria-label="Previous Media"
+            aria-label={t("lightbox.prevMedia")}
             onClick={(e) => {
               e.stopPropagation();
               stepLightbox(-1);
@@ -182,7 +185,7 @@ export const MediaLightboxModal: React.FC = () => {
           <button
             type="button"
             className="media-lightbox-nav is-next"
-            aria-label="Next Media"
+            aria-label={t("lightbox.nextMedia")}
             onClick={(e) => {
               e.stopPropagation();
               stepLightbox(1);

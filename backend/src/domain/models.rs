@@ -177,6 +177,8 @@ pub struct Category {
     pub vault_folder_path: String,
     pub sort_order: i64,
     pub is_archived: bool,
+    #[serde(default)]
+    pub entry_count: i64,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -580,35 +582,6 @@ impl UiDensity {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum SidebarWidth {
-    Narrow,
-    Normal,
-    Wide,
-}
-
-impl SidebarWidth {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Narrow => "narrow",
-            Self::Normal => "normal",
-            Self::Wide => "wide",
-        }
-    }
-
-    pub fn from_str_checked(value: &str) -> Result<Self, AppError> {
-        match value {
-            "narrow" => Ok(Self::Narrow),
-            "normal" => Ok(Self::Normal),
-            "wide" => Ok(Self::Wide),
-            other => Err(AppError::Validation(format!(
-                "Invalid sidebar width mode: {other}"
-            ))),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
 pub enum CornerStyle {
     Sharp,
     Soft,
@@ -688,8 +661,16 @@ pub struct ThemePreset {
     pub danger_hex: String,
 }
 
-fn default_category_color_theme_enabled() -> bool {
+fn default_true() -> bool {
     true
+}
+
+fn default_sidebar_width_px() -> i64 {
+    256
+}
+
+fn default_language() -> String {
+    "en".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -699,11 +680,14 @@ pub struct ThemeSettings {
     pub use_custom_accent: bool,
     pub custom_accent_hex: String,
     pub ui_density: UiDensity,
-    pub sidebar_width: SidebarWidth,
+    pub sidebar_width_px: i64,
     pub corner_style: CornerStyle,
     pub gradient_mode: GradientMode,
     pub font_size_px: i64,
     pub category_color_theme_enabled: bool,
+    pub server_themes_enabled: bool,
+    pub show_channel_entry_counts: bool,
+    pub language: String,
     pub updated_at: i64,
 }
 
@@ -714,13 +698,20 @@ pub struct UpdateThemeSettingsInput {
     pub use_custom_accent: bool,
     pub custom_accent_hex: String,
     pub ui_density: UiDensity,
-    pub sidebar_width: SidebarWidth,
+    #[serde(default = "default_sidebar_width_px")]
+    pub sidebar_width_px: i64,
     pub corner_style: CornerStyle,
     #[serde(default)]
     pub gradient_mode: GradientMode,
     pub font_size_px: i64,
-    #[serde(default = "default_category_color_theme_enabled")]
+    #[serde(default = "default_true")]
     pub category_color_theme_enabled: bool,
+    #[serde(default = "default_true")]
+    pub server_themes_enabled: bool,
+    #[serde(default = "default_true")]
+    pub show_channel_entry_counts: bool,
+    #[serde(default = "default_language")]
+    pub language: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -117,6 +117,7 @@ export interface Category {
   vaultFolderPath: string;
   sortOrder: number;
   isArchived: boolean;
+  entryCount: number;
   createdAt: number;
   updatedAt: number;
 }

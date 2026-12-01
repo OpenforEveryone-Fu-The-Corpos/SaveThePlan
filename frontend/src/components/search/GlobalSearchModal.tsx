@@ -9,8 +9,10 @@
 // ============================================================================
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useI18n } from "../../i18n";
 import { useProjectStore } from "../../stores/useProjectStore";
 import { useSearchStore } from "../../stores/useSearchStore";
+import { useStreamStore } from "../../stores/useStreamStore";
 import type { GlobalSearchHit } from "../../types/kanban";
 import {
   CloseIcon,
@@ -20,6 +22,8 @@ import {
 } from "../icons/LocalIcons";
 
 export const GlobalSearchModal: React.FC = () => {
+  const { t, formatDateTime } = useI18n();
+
   const isOpen = useSearchStore((s) => s.isOpen);
   const mode = useSearchStore((s) => s.mode);
   const scopeCurrentProjectOnly = useSearchStore((s) => s.scopeCurrentProjectOnly);
@@ -92,6 +96,7 @@ export const GlobalSearchModal: React.FC = () => {
       setStageMode("kanban");
     } else if (hit.categoryId) {
       selectCategory(hit.categoryId);
+      useStreamStore.getState().requestJumpToEntry(hit.itemId);
     }
     closeSearchModal();
   };
@@ -122,21 +127,13 @@ export const GlobalSearchModal: React.FC = () => {
     }
   };
 
-  const formatTime = (epochMs: number): string =>
-    new Date(epochMs).toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-
   return (
     <div className="modal-backdrop" onClick={closeSearchModal}>
       <div
         className="modal-card is-xl"
         role="dialog"
         aria-modal="true"
-        aria-label="Global Search and Workspace History"
+        aria-label={t("search.tabSearch")}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
@@ -149,8 +146,8 @@ export const GlobalSearchModal: React.FC = () => {
             autoFocus
             placeholder={
               mode === "history"
-                ? "Filter chronological workspace activity..."
-                : "Search entries, [[backlinks]], #topics, attachments, and Kanban tasks..."
+                ? t("search.placeholderHistory")
+                : t("search.placeholderSearch")
             }
             value={query}
             onChange={(e) => {
@@ -165,7 +162,7 @@ export const GlobalSearchModal: React.FC = () => {
           <button
             type="button"
             className="icon-action-btn"
-            aria-label="Close"
+            aria-label={t("common.close")}
             onClick={closeSearchModal}
           >
             <CloseIcon size={16} />
@@ -179,14 +176,14 @@ export const GlobalSearchModal: React.FC = () => {
               className={`segmented-tab-btn ${mode === "search" ? "is-active" : ""}`}
               onClick={() => setMode("search")}
             >
-              Search Everything
+              {t("search.tabSearch")}
             </button>
             <button
               type="button"
               className={`segmented-tab-btn ${mode === "history" ? "is-active" : ""}`}
               onClick={() => setMode("history")}
             >
-              History
+              {t("search.tabHistory")}
             </button>
           </div>
 
@@ -197,14 +194,14 @@ export const GlobalSearchModal: React.FC = () => {
                 className={`segmented-tab-btn ${!scopeCurrentProjectOnly ? "is-active" : ""}`}
                 onClick={() => setScopeCurrentProjectOnly(false)}
               >
-                All Projects
+                {t("search.scopeAll")}
               </button>
               <button
                 type="button"
                 className={`segmented-tab-btn ${scopeCurrentProjectOnly ? "is-active" : ""}`}
                 onClick={() => setScopeCurrentProjectOnly(true)}
               >
-                Current Project
+                {t("search.scopeCurrent")}
               </button>
             </div>
           )}
@@ -219,13 +216,13 @@ export const GlobalSearchModal: React.FC = () => {
         <div className="search-results-list">
           {mode === "search" && !query.trim() ? (
             <div style={{ padding: "28px 12px", textAlign: "center", color: "var(--text-muted)" }}>
-              Type any keyword, #topic, or [[Category]] name to query your offline SQLite FTS5 index.
+              {t("search.emptyPrompt")}
             </div>
           ) : navigableHits.length === 0 ? (
             <div style={{ padding: "28px 12px", textAlign: "center", color: "var(--text-muted)" }}>
               {mode === "history"
-                ? "No workspace activity recorded yet."
-                : "No matching entries or Kanban tasks found."}
+                ? t("search.noHistory")
+                : t("search.noResults")}
             </div>
           ) : (
             navigableHits.map((hit, idx) => {
@@ -271,21 +268,23 @@ export const GlobalSearchModal: React.FC = () => {
                         {hit.kind === "kanban_task" ? (
                           <>
                             <KanbanIcon size={11} />
-                            <span>Kanban Task</span>
+                            <span>{t("search.kindTask")}</span>
                           </>
                         ) : (
-                          <span>Entry</span>
+                          <span>{t("search.kindEntry")}</span>
                         )}
                       </span>
 
                       <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-secondary)" }}>
                         {hit.projectName}
-                        {hit.categoryName ? ` · # ${hit.categoryName}` : " · Project Plan"}
+                        {hit.categoryName
+                          ? ` · # ${hit.categoryName}`
+                          : ` · ${t("sidebar.projectPlan")}`}
                       </span>
                     </div>
 
                     <span className="tabular-nums" style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                      {formatTime(hit.createdAt)}
+                      {formatDateTime(hit.createdAt)}
                     </span>
                   </div>
 
@@ -308,8 +307,10 @@ export const GlobalSearchModal: React.FC = () => {
           className="modal-footer"
           style={{ justifyContent: "space-between", fontSize: "11.5px", color: "var(--text-muted)" }}
         >
-          <span>Up / Down to navigate · Enter to jump · Esc to close</span>
-          <span className="tabular-nums">{navigableHits.length} items</span>
+          <span>{t("search.footerHint")}</span>
+          <span className="tabular-nums">
+            {t("search.itemCount", { count: navigableHits.length })}
+          </span>
         </div>
       </div>
     </div>

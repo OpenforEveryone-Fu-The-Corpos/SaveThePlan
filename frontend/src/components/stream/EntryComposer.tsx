@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useRef, useState } from "react";
+import { useI18n } from "../../i18n";
 import {
   extractErrorMessage,
   tauriClient,
@@ -47,6 +48,8 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
   categoryId,
   categoryName,
 }) => {
+  const { t } = useI18n();
+
   const contexts = useStreamStore((s) => s.contexts);
   const entryTypes = useStreamStore((s) => s.entryTypes);
   const selectedContextId = useStreamStore((s) => s.selectedContextId);
@@ -71,7 +74,9 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
 
   const handleAttachFiles = async () => {
     try {
-      const picked = await tauriClient.pickLocalFiles("Attach Local Media or Files");
+      const picked = await tauriClient.pickLocalFiles(
+        t("composer.attachDialogTitle"),
+      );
       if (picked.length > 0) {
         addStagedFilePaths(picked);
       }
@@ -134,12 +139,13 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
       vaultPath: item.path,
     }));
 
-  const placeholderText = `Message #${categoryName} · drop files anywhere · [[Channel]] #Topic`;
+  const placeholderText = t("composer.placeholder", { channel: categoryName });
   const selectedContext =
     contexts.find((c) => c.id === selectedContextId) ?? null;
   const selectedEntryType =
-    entryTypes.find((t) => t.id === selectedEntryTypeId) ?? null;
+    entryTypes.find((tp) => tp.id === selectedEntryTypeId) ?? null;
 
+  /* Opens UPWARDS above the composer button in a compact picker style so it never hits the OS taskbar */
   const openContextPickerAt = (x: number, y: number) => {
     openContextMenu(
       x,
@@ -147,7 +153,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
       [
         {
           id: "ctx_none",
-          label: "None",
+          label: t("common.none"),
           checked: selectedContextId === null,
           onSelect: () => setSelectedContextId(null),
         },
@@ -159,19 +165,20 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
           separatorBefore: idx === 0,
           checked: selectedContextId === ctx.id,
           secondaryAction: {
-            title: `Customize "${ctx.name}" color & label for this server`,
+            title: t("composer.customizeItem", { name: ctx.name }),
             onClick: () => openMetadataModal("context", ctx.id),
           },
           onSelect: () => setSelectedContextId(ctx.id),
         })),
         {
           id: "ctx_create_new",
-          label: "+ New Context (This Server)",
+          label: t("composer.newContext"),
           separatorBefore: true,
           onSelect: () => openMetadataModal("context", null),
         },
       ],
-      "Context · This Server",
+      t("composer.contextPickerTitle"),
+      { placement: "up", variant: "compact-picker" },
     );
   };
 
@@ -182,7 +189,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
       [
         {
           id: "type_none",
-          label: "None",
+          label: t("common.none"),
           checked: selectedEntryTypeId === null,
           onSelect: () => setSelectedEntryTypeId(null),
         },
@@ -194,19 +201,20 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
           separatorBefore: idx === 0,
           checked: selectedEntryTypeId === tp.id,
           secondaryAction: {
-            title: `Customize "${tp.name}" color & label for this server`,
+            title: t("composer.customizeItem", { name: tp.name }),
             onClick: () => openMetadataModal("type", tp.id),
           },
           onSelect: () => setSelectedEntryTypeId(tp.id),
         })),
         {
           id: "type_create_new",
-          label: "+ New Type (This Server)",
+          label: t("composer.newType"),
           separatorBefore: true,
           onSelect: () => openMetadataModal("type", null),
         },
       ],
-      "Entry Type · This Server",
+      t("composer.typePickerTitle"),
+      { placement: "up", variant: "compact-picker" },
     );
   };
 
@@ -216,7 +224,9 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
         <div className="composer-meta-bar">
           <div className="composer-selectors-left">
             <div className="composer-field-group">
-              <span className="composer-field-label">CONTEXT</span>
+              <span className="composer-field-label">
+                {t("composer.contextLabel")}
+              </span>
               <button
                 type="button"
                 className={`composer-color-select-btn ${selectedContext ? "has-selection" : ""}`}
@@ -229,10 +239,10 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                       }
                     : undefined
                 }
-                title="Select Context for this entry"
+                title={t("composer.contextPickerTitle")}
                 onClick={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
-                  openContextPickerAt(rect.left, rect.bottom + 4);
+                  openContextPickerAt(rect.left, rect.top - 6);
                 }}
               >
                 {selectedContext ? (
@@ -247,14 +257,14 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                     <span>{selectedContext.name}</span>
                   </>
                 ) : (
-                  <span>None</span>
+                  <span>{t("common.none")}</span>
                 )}
                 <ChevronDownIcon size={11} />
               </button>
               <button
                 type="button"
                 className="composer-mini-btn"
-                title="Create Context for this server"
+                title={t("composer.createContextTooltip")}
                 onClick={() => openMetadataModal("context", null)}
               >
                 <PlusIcon size={11} />
@@ -262,7 +272,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
               <button
                 type="button"
                 className="composer-mini-btn"
-                title="Customize Context colors for this server"
+                title={t("composer.customizeContextsTooltip")}
                 onClick={() =>
                   openMetadataModal(
                     "context",
@@ -275,7 +285,9 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
             </div>
 
             <div className="composer-field-group">
-              <span className="composer-field-label">TYPE</span>
+              <span className="composer-field-label">
+                {t("composer.typeLabel")}
+              </span>
               <button
                 type="button"
                 className={`composer-color-select-btn ${selectedEntryType ? "has-selection" : ""}`}
@@ -294,10 +306,10 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                       }
                     : undefined
                 }
-                title="Select Type for this entry"
+                title={t("composer.typePickerTitle")}
                 onClick={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
-                  openTypePickerAt(rect.left, rect.bottom + 4);
+                  openTypePickerAt(rect.left, rect.top - 6);
                 }}
               >
                 {selectedEntryType ? (
@@ -312,14 +324,14 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                     <span>{selectedEntryType.name}</span>
                   </>
                 ) : (
-                  <span>None</span>
+                  <span>{t("common.none")}</span>
                 )}
                 <ChevronDownIcon size={11} />
               </button>
               <button
                 type="button"
                 className="composer-mini-btn"
-                title="Create Type for this server"
+                title={t("composer.createTypeTooltip")}
                 onClick={() => openMetadataModal("type", null)}
               >
                 <PlusIcon size={11} />
@@ -327,7 +339,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
               <button
                 type="button"
                 className="composer-mini-btn"
-                title="Customize Type colors for this server"
+                title={t("composer.customizeTypesTooltip")}
                 onClick={() =>
                   openMetadataModal(
                     "type",
@@ -347,19 +359,19 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
               onClick={() => setShowFormatHelper((v) => !v)}
             >
               <FormatTextIcon size={12} />
-              <span>Format</span>
+              <span>{t("composer.format")}</span>
             </button>
 
             <button
               type="button"
               className="composer-mini-btn"
-              title="Attach local images, videos, audio, or files"
+              title={t("composer.attachTooltip")}
               onClick={() => {
                 void handleAttachFiles();
               }}
             >
               <PaperclipIcon size={12} />
-              <span>Attach</span>
+              <span>{t("composer.attach")}</span>
             </button>
           </div>
         </div>
@@ -371,28 +383,28 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
               className="composer-mini-btn"
               onClick={() => insertSnippet("**bold**")}
             >
-              Bold
+              {t("composer.bold")}
             </button>
             <button
               type="button"
               className="composer-mini-btn"
               onClick={() => insertSnippet("`inline code`")}
             >
-              Code
+              {t("composer.code")}
             </button>
             <button
               type="button"
               className="composer-mini-btn"
               onClick={() => insertSnippet("[[Channel]]")}
             >
-              [[Backlink]]
+              {t("composer.backlink")}
             </button>
             <button
               type="button"
               className="composer-mini-btn"
               onClick={() => insertSnippet("#Topic")}
             >
-              #Topic
+              {t("composer.topic")}
             </button>
           </div>
         )}
@@ -421,7 +433,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                           ? [
                               {
                                 id: "preview_staged",
-                                label: "Preview Media",
+                                label: t("composer.previewMedia"),
                                 onSelect: () =>
                                   openLightbox(stagedLightboxItems, lightboxIdx),
                               },
@@ -429,7 +441,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                           : []),
                         {
                           id: "remove_staged",
-                          label: "Remove Staged File",
+                          label: t("composer.removeStaged"),
                           danger: true,
                           onSelect: () => removeStagedFilePath(fullPath),
                         },
@@ -454,7 +466,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                       type="button"
                       className="icon-action-btn"
                       style={{ width: "22px", height: "22px", color: "var(--accent)" }}
-                      title="Preview staged video"
+                      title={t("composer.previewMedia")}
                       onClick={() => {
                         if (lightboxIdx >= 0) {
                           openLightbox(stagedLightboxItems, lightboxIdx);
@@ -473,7 +485,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
                     type="button"
                     className="icon-action-btn"
                     style={{ width: "18px", height: "18px" }}
-                    aria-label="Remove file"
+                    aria-label={t("composer.removeStaged")}
                     onClick={() => removeStagedFilePath(fullPath)}
                   >
                     <CloseIcon size={11} />
@@ -504,7 +516,7 @@ export const EntryComposer: React.FC<EntryComposerProps> = ({
             }}
           >
             <SendIcon size={13} />
-            <span>Send</span>
+            <span>{t("composer.send")}</span>
           </button>
         </div>
       </div>

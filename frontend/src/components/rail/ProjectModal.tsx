@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useEffect, useMemo, useState } from "react";
+import { useI18n } from "../../i18n";
 import {
   extractErrorMessage,
   tauriClient,
@@ -18,11 +19,14 @@ import { useProjectStore } from "../../stores/useProjectStore";
 import { useThemeStore } from "../../stores/useThemeStore";
 import {
   buildProjectBadgeGradient,
+  hexToRgba,
   pickReadableForeground,
 } from "../../theme/applyThemeVariables";
 import {
   DEFAULT_THEME_PRESET,
+  PRESET_STUDIO_METADATA,
   PROJECT_BADGE_SWATCHES,
+  type PresetFilterCategory,
 } from "../../theme/colorPresets";
 import { generateProjectInitials } from "../../utils/projectInitials";
 import {
@@ -33,6 +37,7 @@ import {
 } from "../icons/LocalIcons";
 
 export const ProjectModal: React.FC = () => {
+  const { t } = useI18n();
   const isOpen = useProjectStore((s) => s.isProjectModalOpen);
   const editingProject = useProjectStore((s) => s.editingProject);
   const closeProjectModal = useProjectStore((s) => s.closeProjectModal);
@@ -48,12 +53,13 @@ export const ProjectModal: React.FC = () => {
   const [pickedImagePath, setPickedImagePath] = useState<string | null>(null);
   const [clearExistingIcon, setClearExistingIcon] = useState(false);
   const [serverPresetId, setServerPresetId] = useState<string>("");
-  const [createStarterChannel, setCreateStarterChannel] = useState(true);
+  const [themeFilter, setThemeFilter] = useState<PresetFilterCategory>("all");
   const [localError, setLocalError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
+      setThemeFilter("all");
       if (editingProject) {
         setName(editingProject.name);
         const autoForExisting = generateProjectInitials(editingProject.name);
@@ -66,7 +72,6 @@ export const ProjectModal: React.FC = () => {
         setPickedImagePath(null);
         setClearExistingIcon(false);
         setServerPresetId(editingProject.themePresetId ?? "");
-        setCreateStarterChannel(false);
       } else {
         setName("");
         setCustomInitials("");
@@ -74,20 +79,35 @@ export const ProjectModal: React.FC = () => {
         setPickedImagePath(null);
         setClearExistingIcon(false);
         setServerPresetId("");
-        setCreateStarterChannel(true);
       }
       setLocalError(null);
     }
   }, [isOpen, editingProject]);
 
-  const previewPreset = useMemo(() => {
-    const targetId = serverPresetId || globalSettings.activePresetId;
-    return (
-      presets.find((p) => p.id === targetId) ??
+  const globalPreset = useMemo(
+    () =>
+      presets.find((p) => p.id === globalSettings.activePresetId) ??
       presets[0] ??
-      DEFAULT_THEME_PRESET
-    );
-  }, [presets, serverPresetId, globalSettings.activePresetId]);
+      DEFAULT_THEME_PRESET,
+    [presets, globalSettings.activePresetId],
+  );
+
+  const previewPreset = useMemo(() => {
+    if (!serverPresetId) {
+      return globalPreset;
+    }
+    return presets.find((p) => p.id === serverPresetId) ?? globalPreset;
+  }, [presets, serverPresetId, globalPreset]);
+
+  const visiblePresets = useMemo(() => {
+    if (themeFilter === "all") {
+      return presets;
+    }
+    return presets.filter((preset) => {
+      const meta = PRESET_STUDIO_METADATA[preset.id];
+      return meta ? meta.category === themeFilter : true;
+    });
+  }, [presets, themeFilter]);
 
   if (!isOpen) {
     return null;
@@ -99,16 +119,16 @@ export const ProjectModal: React.FC = () => {
       ? editingProject.iconImagePath
       : null;
 
-  const autoInitials = generateProjectInitials(name.trim() || "New Project");
-  const effectiveInitials = generateProjectInitials(
-    name.trim() || "New Project",
-    customInitials,
-  );
+  const displayName = name.trim() || t("projectModal.newProjectFallback");
+  const autoInitials = generateProjectInitials(displayName);
+  const effectiveInitials = generateProjectInitials(displayName, customInitials);
   const badgeTextColor = pickReadableForeground(bgHex);
 
   const handlePickImage = async () => {
     try {
-      const selected = await tauriClient.pickLocalImage("Select Project Image");
+      const selected = await tauriClient.pickLocalImage(
+        t("projectModal.pickImageTitle"),
+      );
       if (selected) {
         setPickedImagePath(selected);
         setClearExistingIcon(false);
@@ -130,7 +150,7 @@ export const ProjectModal: React.FC = () => {
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) {
-      setLocalError("Project Name cannot be empty");
+      setLocalError(t("projectModal.nameRequired"));
       return;
     }
 
@@ -160,17 +180,14 @@ export const ProjectModal: React.FC = () => {
           isArchived: editingProject.isArchived,
         });
       } else {
-        await createProject(
-          {
-            name: trimmed,
-            initials: cleanedInitials,
-            iconImageSourcePath: pickedImagePath,
-            iconBgHex: bgHex,
-            themePresetId: serverPresetId || null,
-            overviewMarkdown: null,
-          },
-          createStarterChannel,
-        );
+        await createProject({
+          name: trimmed,
+          initials: cleanedInitials,
+          iconImageSourcePath: pickedImagePath,
+          iconBgHex: bgHex,
+          themePresetId: serverPresetId || null,
+          overviewMarkdown: null,
+        });
       }
     } catch (err) {
       setLocalError(extractErrorMessage(err));
@@ -179,29 +196,48 @@ export const ProjectModal: React.FC = () => {
     }
   };
 
+  const filterTabs: { id: PresetFilterCategory; label: string }[] = [
+    { id: "all", label: t("theme.filterAll") },
+    { id: "dark_oled", label: t("theme.filterDark") },
+    { id: "light_warm", label: t("theme.filterLight") },
+    { id: "vivid_contrast", label: t("theme.filterVivid") },
+  ];
+
   return (
     <div className="modal-backdrop" onClick={closeProjectModal}>
       <div
-        className="modal-card is-wide"
-        style={{ maxWidth: "540px" }}
+        className="modal-card is-xxl"
+        style={{ maxWidth: "920px" }}
         role="dialog"
         aria-modal="true"
-        aria-label={editingProject ? "Edit Server Project" : "Create New Server Project"}
+        aria-label={
+          editingProject
+            ? t("projectModal.editTitle")
+            : t("projectModal.createTitle")
+        }
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
           <div>
             <h2 className="modal-title">
-              {editingProject ? "Edit Server Project" : "Create Server Project"}
+              {editingProject
+                ? t("projectModal.editTitle")
+                : t("projectModal.createTitle")}
             </h2>
-            <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "1px" }}>
-              100% offline local project vault with dedicated channels, Kanban plan, and server theme
+            <div
+              style={{
+                fontSize: "11.5px",
+                color: "var(--text-muted)",
+                marginTop: "2px",
+              }}
+            >
+              {t("projectModal.subtitle")}
             </div>
           </div>
           <button
             type="button"
             className="icon-action-btn"
-            aria-label="Close"
+            aria-label={t("common.close")}
             onClick={closeProjectModal}
           >
             <CloseIcon size={15} />
@@ -209,188 +245,323 @@ export const ProjectModal: React.FC = () => {
         </div>
 
         <form onSubmit={handleSubmit}>
-          <div className="modal-body" style={{ gap: "14px" }}>
-            {localError && <div className="form-error">{localError}</div>}
+          <div className="modal-body project-modal-split-body">
+            {localError && (
+              <div className="form-error" style={{ gridColumn: "1 / -1" }}>
+                {localError}
+              </div>
+            )}
 
-            {/* 1:1 Realistic Live Rail + Sidebar Preview */}
-            <div
-              className="project-live-preview-shell"
-              style={{
-                borderColor: previewPreset.borderSubtleHex,
-                backgroundColor: previewPreset.bgPrimaryHex,
-              }}
-            >
+            {/* Left Column: Server Identity & Badge */}
+            <div className="project-modal-left-col">
               <div
-                className="project-live-preview-rail"
                 style={{
-                  backgroundColor: previewPreset.bgRailHex,
-                  borderColor: previewPreset.borderSubtleHex,
+                  display: "grid",
+                  gridTemplateColumns: "1fr 112px",
+                  gap: "10px",
                 }}
               >
-                <span
-                  className="project-live-preview-pill"
-                  style={{ backgroundColor: previewPreset.accentHex }}
-                />
-                <div
-                  className="rail-project-btn is-active"
-                  style={{
-                    background: activePreviewPath
-                      ? "transparent"
-                      : buildProjectBadgeGradient(bgHex),
-                    color: badgeTextColor,
-                    borderColor: previewPreset.accentHex,
-                    cursor: "pointer",
-                  }}
-                  title="Exact 1:1 Left Rail Icon Preview (click to pick custom image)"
-                  onClick={() => {
-                    void handlePickImage();
-                  }}
-                >
-                  {activePreviewPath ? (
-                    <img
-                      src={toLocalAssetUrl(activePreviewPath)}
-                      alt="Project preview"
-                      className="rail-project-img"
-                    />
-                  ) : (
-                    <span>{effectiveInitials}</span>
-                  )}
+                <div className="form-field">
+                  <label className="form-label" htmlFor="project_name_input">
+                    {t("projectModal.nameLabel")}
+                  </label>
+                  <input
+                    id="project_name_input"
+                    type="text"
+                    className="form-input"
+                    placeholder={t("projectModal.namePlaceholder")}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    autoFocus
+                  />
+                </div>
+
+                <div className="form-field">
+                  <label className="form-label" htmlFor="project_initials_input">
+                    {t("projectModal.badgeTextLabel")}
+                  </label>
+                  <input
+                    id="project_initials_input"
+                    type="text"
+                    maxLength={4}
+                    className="form-input tabular-nums"
+                    style={{ textTransform: "uppercase", fontWeight: 700 }}
+                    placeholder={autoInitials}
+                    value={customInitials}
+                    onChange={(e) => setCustomInitials(e.target.value)}
+                  />
                 </div>
               </div>
 
-              <div
-                className="project-live-preview-sidebar"
-                style={{
-                  backgroundColor: previewPreset.bgSidebarHex,
-                  borderColor: previewPreset.borderSubtleHex,
-                }}
-              >
-                <div
-                  className="project-live-preview-header"
-                  style={{ borderColor: previewPreset.borderSubtleHex }}
-                >
-                  <div
-                    style={{
-                      fontSize: "13px",
-                      fontWeight: 700,
-                      color: previewPreset.textPrimaryHex,
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
-                    {name.trim() || "New Project"}
-                  </div>
-                  <div style={{ fontSize: "10.5px", color: previewPreset.textMutedHex }}>
-                    {serverPresetId ? previewPreset.name : "Global Theme"}
-                  </div>
-                </div>
-
-                <div style={{ padding: "7px 8px", display: "flex", flexDirection: "column", gap: "3px" }}>
-                  <div
-                    style={{
-                      padding: "3px 7px",
-                      borderRadius: "var(--radius-sm)",
-                      backgroundColor: previewPreset.bgElevatedHex,
-                      color: previewPreset.textPrimaryHex,
-                      fontSize: "11.5px",
-                      fontWeight: 600,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "5px",
-                    }}
-                  >
-                    <span style={{ color: previewPreset.accentHex, fontFamily: "var(--font-mono)" }}>#</span>
-                    <span>
-                      {editingProject
-                        ? "channels"
-                        : createStarterChannel
-                          ? "general"
-                          : "overview"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div
-                className="project-live-preview-stage"
-                style={{ backgroundColor: previewPreset.bgPrimaryHex }}
-              >
-                <span
-                  style={{
-                    fontSize: "10px",
-                    fontWeight: 700,
-                    letterSpacing: "0.07em",
-                    textTransform: "uppercase",
-                    color: previewPreset.textMutedHex,
-                  }}
-                >
-                  LIVE RAIL & SERVER PREVIEW
+              <div className="form-field">
+                <span className="form-label">
+                  {t("projectModal.badgeColorLabel")}
                 </span>
+
+                <div className="project-badge-editor-row">
+                  <button
+                    type="button"
+                    className="rail-project-btn is-active"
+                    style={{
+                      width: "46px",
+                      height: "46px",
+                      fontSize: "15px",
+                      background: activePreviewPath
+                        ? "transparent"
+                        : buildProjectBadgeGradient(bgHex),
+                      color: badgeTextColor,
+                      borderColor: previewPreset.accentHex,
+                      flexShrink: 0,
+                    }}
+                    title={t("projectModal.uploadImage")}
+                    onClick={() => {
+                      void handlePickImage();
+                    }}
+                  >
+                    {activePreviewPath ? (
+                      <img
+                        src={toLocalAssetUrl(activePreviewPath)}
+                        alt={displayName}
+                        className="rail-project-img"
+                      />
+                    ) : (
+                      <span>{effectiveInitials}</span>
+                    )}
+                  </button>
+
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                    <button
+                      type="button"
+                      className="composer-mini-btn"
+                      onClick={() => {
+                        void handlePickImage();
+                      }}
+                    >
+                      <ImageIcon size={13} />
+                      <span>
+                        {activePreviewPath
+                          ? t("projectModal.changeImage")
+                          : t("projectModal.uploadImage")}
+                      </span>
+                    </button>
+
+                    {activePreviewPath && (
+                      <button
+                        type="button"
+                        className="composer-mini-btn"
+                        onClick={() => {
+                          setPickedImagePath(null);
+                          setClearExistingIcon(true);
+                        }}
+                      >
+                        {t("projectModal.removeImage")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="project-swatch-grid">
+                  {PROJECT_BADGE_SWATCHES.map((swatch) => {
+                    const selected =
+                      bgHex.toUpperCase() === swatch.toUpperCase();
+                    return (
+                      <button
+                        key={swatch}
+                        type="button"
+                        title={swatch}
+                        className={`project-badge-swatch ${selected ? "is-active" : ""}`}
+                        style={{
+                          background: buildProjectBadgeGradient(swatch),
+                          color: pickReadableForeground(swatch),
+                        }}
+                        onClick={() => setBgHex(swatch)}
+                      >
+                        {selected && <CheckIcon size={12} />}
+                      </button>
+                    );
+                  })}
+
+                  <label
+                    className="project-badge-swatch is-custom-picker"
+                    title={bgHex}
+                    style={{
+                      background: buildProjectBadgeGradient(bgHex),
+                      color: badgeTextColor,
+                    }}
+                  >
+                    <span style={{ fontSize: "10px", fontWeight: 800 }}>#</span>
+                    <input
+                      type="color"
+                      value={bgHex}
+                      onChange={(e) => handleHexInputChange(e.target.value)}
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        opacity: 0,
+                        cursor: "pointer",
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              {/* Full Interactive Server Theme Live Preview */}
+              <div className="form-field" style={{ marginTop: "auto" }}>
+                <span className="form-label">
+                  {t("projectModal.designLiveLabel")} ·{" "}
+                  <strong style={{ color: previewPreset.accentHex }}>
+                    {serverPresetId
+                      ? previewPreset.name
+                      : `${t("projectModal.designFollowGlobal")} (${globalPreset.name})`}
+                  </strong>
+                </span>
+
                 <div
+                  className="project-theme-preview-window"
                   style={{
-                    padding: "6px 9px",
-                    borderRadius: "var(--radius-sm)",
-                    backgroundColor: previewPreset.bgElevatedHex,
-                    border: `1px solid ${previewPreset.borderSubtleHex}`,
-                    fontSize: "11.5px",
-                    color: previewPreset.textSecondaryHex,
+                    backgroundColor: previewPreset.bgPrimaryHex,
+                    borderColor: previewPreset.borderSubtleHex,
                   }}
                 >
-                  Badge{" "}
-                  <strong style={{ color: previewPreset.textPrimaryHex }}>
-                    {activePreviewPath ? "Custom Image" : effectiveInitials}
-                  </strong>{" "}
-                  · Design{" "}
-                  <strong style={{ color: previewPreset.accentHex }}>
-                    {previewPreset.name}
-                  </strong>
+                  <div
+                    className="project-theme-preview-rail"
+                    style={{
+                      backgroundColor: previewPreset.bgRailHex,
+                      borderColor: previewPreset.borderSubtleHex,
+                    }}
+                  >
+                    <div
+                      className="project-theme-preview-badge"
+                      style={{
+                        background: activePreviewPath
+                          ? "transparent"
+                          : buildProjectBadgeGradient(bgHex),
+                        color: badgeTextColor,
+                        borderColor: previewPreset.accentHex,
+                      }}
+                    >
+                      {activePreviewPath ? (
+                        <img
+                          src={toLocalAssetUrl(activePreviewPath)}
+                          alt={displayName}
+                          className="rail-project-img"
+                        />
+                      ) : (
+                        <span>{effectiveInitials}</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div
+                    className="project-theme-preview-sidebar"
+                    style={{
+                      backgroundColor: previewPreset.bgSidebarHex,
+                      borderColor: previewPreset.borderSubtleHex,
+                    }}
+                  >
+                    <div
+                      style={{
+                        padding: "7px 8px",
+                        borderBottom: `1px solid ${previewPreset.borderSubtleHex}`,
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        color: previewPreset.textPrimaryHex,
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {displayName}
+                    </div>
+                    <div
+                      style={{
+                        padding: "6px",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "4px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          padding: "4px 6px",
+                          borderRadius: "var(--radius-sm)",
+                          backgroundColor: hexToRgba(previewPreset.accentHex, 0.16),
+                          border: `1px solid ${hexToRgba(previewPreset.accentHex, 0.44)}`,
+                          color: previewPreset.accentHex,
+                          fontSize: "10.5px",
+                          fontWeight: 700,
+                        }}
+                      >
+                        {t("projectModal.previewChannelPlan")}
+                      </div>
+                      <div
+                        style={{
+                          padding: "3px 6px",
+                          borderRadius: "var(--radius-sm)",
+                          backgroundColor: previewPreset.bgElevatedHex,
+                          color: previewPreset.textPrimaryHex,
+                          fontSize: "10.5px",
+                          fontWeight: 600,
+                        }}
+                      >
+                        # {t("projectModal.previewChannelGeneral")}
+                      </div>
+                      <div
+                        style={{
+                          padding: "3px 6px",
+                          color: previewPreset.textSecondaryHex,
+                          fontSize: "10.5px",
+                        }}
+                      >
+                        # {t("projectModal.previewChannelNotes")}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="project-theme-preview-stage">
+                    <div
+                      style={{
+                        padding: "8px 9px",
+                        borderRadius: "var(--radius-sm)",
+                        backgroundColor: previewPreset.bgElevatedHex,
+                        border: `1px solid ${previewPreset.borderSubtleHex}`,
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "5px",
+                      }}
+                    >
+                      <div style={{ display: "flex", gap: "5px", alignItems: "center" }}>
+                        <span
+                          style={{
+                            padding: "1px 5px",
+                            borderRadius: "var(--radius-sm)",
+                            backgroundColor: hexToRgba(previewPreset.accentHex, 0.16),
+                            border: `1px solid ${hexToRgba(previewPreset.accentHex, 0.44)}`,
+                            color: previewPreset.accentHex,
+                            fontSize: "9.5px",
+                            fontWeight: 700,
+                          }}
+                        >
+                          {previewPreset.name}
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          fontSize: "11px",
+                          lineHeight: 1.4,
+                          color: previewPreset.textPrimaryHex,
+                        }}
+                      >
+                        {t("projectModal.previewSampleText")}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Name and Optional Custom Initials */}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 128px",
-                gap: "10px",
-              }}
-            >
-              <div className="form-field">
-                <label className="form-label" htmlFor="project_name_input">
-                  Server / Project Name
-                </label>
-                <input
-                  id="project_name_input"
-                  type="text"
-                  className="form-input"
-                  placeholder="e.g. Studio Core, Game Design"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  autoFocus
-                />
-              </div>
-
-              <div className="form-field">
-                <label className="form-label" htmlFor="project_initials_input">
-                  Badge Text (1–4)
-                </label>
-                <input
-                  id="project_initials_input"
-                  type="text"
-                  maxLength={4}
-                  className="form-input tabular-nums"
-                  style={{ textTransform: "uppercase", fontWeight: 700 }}
-                  placeholder={autoInitials}
-                  value={customInitials}
-                  onChange={(e) => setCustomInitials(e.target.value)}
-                />
-              </div>
-            </div>
-
-            {/* Badge Color & Custom Image */}
-            <div className="form-field">
+            {/* Right Column: Full Visual Theme Selector */}
+            <div className="project-modal-right-col">
               <div
                 style={{
                   display: "flex",
@@ -400,147 +571,175 @@ export const ProjectModal: React.FC = () => {
                   flexWrap: "wrap",
                 }}
               >
-                <span className="form-label">Rail Badge Color & Icon</span>
-                <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                  <button
-                    type="button"
-                    className="composer-mini-btn"
-                    onClick={() => {
-                      void handlePickImage();
-                    }}
-                  >
-                    <ImageIcon size={13} />
-                    <span>{activePreviewPath ? "Change Image" : "Upload Image"}</span>
-                  </button>
+                <span
+                  className="form-label"
+                  style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                >
+                  <PaletteIcon size={13} />
+                  <span>{t("projectModal.designSectionTitle")}</span>
+                </span>
 
-                  {activePreviewPath && (
+                <div className="segmented-tabs">
+                  {filterTabs.map((tab) => (
                     <button
+                      key={tab.id}
                       type="button"
-                      className="composer-mini-btn"
-                      onClick={() => {
-                        setPickedImagePath(null);
-                        setClearExistingIcon(true);
-                      }}
+                      className={`segmented-tab-btn ${themeFilter === tab.id ? "is-active" : ""}`}
+                      onClick={() => setThemeFilter(tab.id)}
                     >
-                      Remove Image
+                      {tab.label}
                     </button>
-                  )}
+                  ))}
                 </div>
               </div>
 
-              <div className="project-swatch-grid">
-                {PROJECT_BADGE_SWATCHES.map((swatch) => {
-                  const selected = bgHex.toUpperCase() === swatch.toUpperCase();
+              {!globalSettings.serverThemesEnabled && (
+                <div className="form-warning" style={{ fontSize: "11.5px" }}>
+                  {t("projectModal.designServerDisabledNote")}
+                </div>
+              )}
+
+              <div className="project-theme-picker-grid">
+                {/* Follow Global Theme Card */}
+                <button
+                  type="button"
+                  className={`project-theme-card ${serverPresetId === "" ? "is-active" : ""}`}
+                  onClick={() => setServerPresetId("")}
+                >
+                  <div className="preset-mini-window" style={{ height: "36px" }}>
+                    <div style={{ backgroundColor: globalPreset.bgRailHex }} />
+                    <div style={{ backgroundColor: globalPreset.bgSidebarHex }} />
+                    <div
+                      style={{
+                        backgroundColor: globalPreset.bgPrimaryHex,
+                        padding: "5px",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "4px",
+                      }}
+                    >
+                      <span
+                        style={{
+                          height: "6px",
+                          width: "55%",
+                          borderRadius: "2px",
+                          backgroundColor: globalPreset.accentHex,
+                        }}
+                      />
+                    </div>
+                  </div>
+                  {serverPresetId === "" && (
+                    <span className="preset-check-badge">
+                      <CheckIcon size={11} />
+                    </span>
+                  )}
+                  <div className="project-theme-card-title">
+                    {t("projectModal.designFollowGlobal")}
+                  </div>
+                  <div className="project-theme-card-sub">
+                    {globalPreset.name}
+                  </div>
+                </button>
+
+                {visiblePresets.map((preset) => {
+                  const isSelected = serverPresetId === preset.id;
                   return (
                     <button
-                      key={swatch}
+                      key={preset.id}
                       type="button"
-                      title={`Badge color ${swatch}`}
-                      className={`project-badge-swatch ${selected ? "is-active" : ""}`}
-                      style={{
-                        background: buildProjectBadgeGradient(swatch),
-                        color: pickReadableForeground(swatch),
-                      }}
-                      onClick={() => setBgHex(swatch)}
+                      className={`project-theme-card ${isSelected ? "is-active" : ""}`}
+                      onClick={() => setServerPresetId(preset.id)}
                     >
-                      {selected && <CheckIcon size={12} />}
+                      <div className="preset-mini-window" style={{ height: "36px" }}>
+                        <div style={{ backgroundColor: preset.bgRailHex }} />
+                        <div
+                          style={{
+                            backgroundColor: preset.bgSidebarHex,
+                            padding: "4px 3px",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "2px",
+                          }}
+                        >
+                          <div
+                            style={{
+                              height: "3px",
+                              borderRadius: "1px",
+                              backgroundColor: preset.accentHex,
+                              width: "80%",
+                            }}
+                          />
+                          <div
+                            style={{
+                              height: "3px",
+                              borderRadius: "1px",
+                              backgroundColor: preset.textMutedHex,
+                              opacity: 0.45,
+                              width: "60%",
+                            }}
+                          />
+                        </div>
+                        <div
+                          style={{
+                            backgroundColor: preset.bgPrimaryHex,
+                            padding: "4px",
+                            display: "flex",
+                            flexDirection: "column",
+                            justifyContent: "space-between",
+                          }}
+                        >
+                          <div
+                            style={{
+                              height: "10px",
+                              borderRadius: "2px",
+                              backgroundColor: preset.bgElevatedHex,
+                              border: `1px solid ${preset.borderSubtleHex}`,
+                            }}
+                          />
+                          <div
+                            style={{
+                              height: "5px",
+                              width: "45%",
+                              borderRadius: "2px",
+                              backgroundColor: preset.accentHex,
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      {isSelected && (
+                        <span className="preset-check-badge">
+                          <CheckIcon size={11} />
+                        </span>
+                      )}
+
+                      <div className="project-theme-card-title">
+                        {preset.name}
+                      </div>
+                      <div style={{ display: "flex", gap: "4px" }}>
+                        {[
+                          preset.bgRailHex,
+                          preset.bgElevatedHex,
+                          preset.textPrimaryHex,
+                          preset.accentHex,
+                        ].map((hex, i) => (
+                          <span
+                            key={`${preset.id}_sw_${i}`}
+                            style={{
+                              width: "9px",
+                              height: "9px",
+                              borderRadius: "50%",
+                              backgroundColor: hex,
+                              border: "1px solid rgba(128,128,128,0.38)",
+                            }}
+                          />
+                        ))}
+                      </div>
                     </button>
                   );
                 })}
-
-                <label
-                  className="project-badge-swatch is-custom-picker"
-                  title="Pick any custom badge color"
-                  style={{
-                    background: buildProjectBadgeGradient(bgHex),
-                    color: badgeTextColor,
-                  }}
-                >
-                  <span style={{ fontSize: "10px", fontWeight: 800 }}>#</span>
-                  <input
-                    type="color"
-                    value={bgHex}
-                    onChange={(e) => handleHexInputChange(e.target.value)}
-                    style={{
-                      position: "absolute",
-                      inset: 0,
-                      opacity: 0,
-                      cursor: "pointer",
-                    }}
-                  />
-                </label>
               </div>
             </div>
-
-            {/* Per-Server Theme Preset Selector */}
-            <div className="form-field">
-              <label
-                className="form-label"
-                htmlFor="project_server_theme_select"
-                style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
-              >
-                <PaletteIcon size={13} />
-                <span>Dedicated Server Design (Theme)</span>
-              </label>
-              <select
-                id="project_server_theme_select"
-                className="form-input"
-                value={serverPresetId}
-                onChange={(e) => setServerPresetId(e.target.value)}
-              >
-                <option value="">
-                  Follow Global Workspace Theme ({presets.find((p) => p.id === globalSettings.activePresetId)?.name ?? "Default"})
-                </option>
-                {presets.map((preset) => (
-                  <option key={preset.id} value={preset.id}>
-                    {preset.name}
-                  </option>
-                ))}
-              </select>
-              <span className="form-helper">
-                Stays saved exclusively for this server. You can also customize accents & corners per server in Appearance Studio.
-              </span>
-            </div>
-
-            {/* Starter Channel Option for New Projects */}
-            {!editingProject && (
-              <div
-                className="surface-panel"
-                style={{
-                  padding: "9px 12px",
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "12px",
-                }}
-              >
-                <div>
-                  <div
-                    style={{
-                      fontSize: "12.5px",
-                      fontWeight: 700,
-                      color: "var(--text-primary)",
-                    }}
-                  >
-                    Create #general starter channel
-                  </div>
-                  <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                    Opens your new server ready to post notes immediately
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={createStarterChannel}
-                  aria-label="Create general starter channel"
-                  className={`fluent-switch ${createStarterChannel ? "is-on" : ""}`}
-                  onClick={() => setCreateStarterChannel((prev) => !prev)}
-                >
-                  <span className="fluent-switch-thumb" />
-                </button>
-              </div>
-            )}
           </div>
 
           <div className="modal-footer">
@@ -549,14 +748,16 @@ export const ProjectModal: React.FC = () => {
               className="btn-secondary"
               onClick={closeProjectModal}
             >
-              Cancel
+              {t("common.cancel")}
             </button>
             <button
               type="submit"
               className="btn-primary-gold"
               disabled={isSubmitting}
             >
-              {editingProject ? "Save Server" : "Create Project"}
+              {editingProject
+                ? t("projectModal.saveBtn")
+                : t("projectModal.createBtn")}
             </button>
           </div>
         </form>

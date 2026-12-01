@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useState } from "react";
+import { useI18n } from "../../i18n";
 import {
   type ContextMenuEntry,
   useContextMenuStore,
@@ -51,13 +52,6 @@ interface KanbanTaskCardProps {
   onJumpToCategory: (categoryId: string) => void;
 }
 
-const PRIORITY_LABELS: Record<KanbanPriority, string> = {
-  low: "Low",
-  normal: "Normal",
-  high: "High",
-  urgent: "Urgent",
-};
-
 const PRIORITY_ORDER: KanbanPriority[] = ["urgent", "high", "normal", "low"];
 
 export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
@@ -75,8 +69,16 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
   onCommitTaskDrop,
   onJumpToCategory,
 }) => {
+  const { t } = useI18n();
   const openContextMenu = useContextMenuStore((s) => s.openContextMenu);
   const hoverTarget = useDragStore((s) => s.hoverTarget);
+
+  const priorityLabels: Record<KanbanPriority, string> = {
+    low: t("kanban.priorityLow"),
+    normal: t("kanban.priorityNormal"),
+    high: t("kanban.priorityHigh"),
+    urgent: t("kanban.priorityUrgent"),
+  };
 
   const [isEditing, setIsEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState(task.title);
@@ -143,12 +145,12 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
     const items: ContextMenuEntry[] = [
       {
         id: "edit_task",
-        label: "Edit Task",
+        label: t("kanban.editTask"),
         onSelect: beginEdit,
       },
       {
         id: "copy_task_title",
-        label: "Copy Task Title",
+        label: t("kanban.copyTaskTitle"),
         onSelect: () => {
           void navigator.clipboard.writeText(task.title);
         },
@@ -158,7 +160,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
     if (matchedCategory && !isStandaloneWindow) {
       items.push({
         id: "jump_channel",
-        label: `Open #${matchedCategory.name}`,
+        label: t("kanban.openChannel", { name: matchedCategory.name }),
         onSelect: () => onJumpToCategory(matchedCategory.id),
       });
     }
@@ -168,7 +170,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
         id: `move_task_col_${col.id}`,
         label: col.name,
         separatorBefore: idx === 0,
-        sectionLabel: idx === 0 ? "Move to Column" : undefined,
+        sectionLabel: idx === 0 ? t("kanban.moveToColumn") : undefined,
         checked: col.id === task.columnId,
         onSelect: () => {
           if (col.id !== task.columnId) {
@@ -181,9 +183,9 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
     PRIORITY_ORDER.forEach((prio, idx) => {
       items.push({
         id: `set_prio_${prio}`,
-        label: PRIORITY_LABELS[prio],
+        label: priorityLabels[prio],
         separatorBefore: idx === 0,
-        sectionLabel: idx === 0 ? "Priority" : undefined,
+        sectionLabel: idx === 0 ? t("kanban.priority") : undefined,
         checked: task.priority === prio,
         onSelect: () => onChangePriority(task, prio),
       });
@@ -191,7 +193,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
 
     items.push({
       id: "delete_task",
-      label: "Delete Task",
+      label: t("kanban.deleteTask"),
       danger: true,
       separatorBefore: true,
       onSelect: () => onDelete(task.id),
@@ -217,7 +219,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
             type="text"
             className="form-input"
             style={{ height: "28px", fontSize: "12.5px", padding: "0 8px" }}
-            placeholder="Task title"
+            placeholder={t("kanban.taskTitlePlaceholder")}
             value={draftTitle}
             onChange={(e) => setDraftTitle(e.target.value)}
             autoFocus
@@ -232,7 +234,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
               fontSize: "11.5px",
               resize: "vertical",
             }}
-            placeholder="Optional notes"
+            placeholder={t("kanban.taskNotesPlaceholder")}
             value={draftDesc}
             onChange={(e) => setDraftDesc(e.target.value)}
           />
@@ -240,7 +242,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
           <div className="kanban-inline-edit-grid">
             <select
               className="composer-select"
-              aria-label="Task column"
+              aria-label={t("kanban.moveToColumn")}
               value={draftColumnId}
               onChange={(e) => setDraftColumnId(e.target.value)}
             >
@@ -253,7 +255,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
 
             <select
               className="composer-select"
-              aria-label="Task priority"
+              aria-label={t("kanban.priority")}
               value={draftPriority}
               onChange={(e) =>
                 setDraftPriority(e.target.value as KanbanPriority)
@@ -261,18 +263,18 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
             >
               {PRIORITY_ORDER.map((prio) => (
                 <option key={prio} value={prio}>
-                  {PRIORITY_LABELS[prio]}
+                  {priorityLabels[prio]}
                 </option>
               ))}
             </select>
 
             <select
               className="composer-select"
-              aria-label="Task channel"
+              aria-label={t("kanban.allChannels")}
               value={draftCategoryId}
               onChange={(e) => setDraftCategoryId(e.target.value)}
             >
-              <option value="">Serverwide</option>
+              <option value="">{t("kanban.serverwide")}</option>
               {categories.map((cat) => (
                 <option key={cat.id} value={cat.id}>
                   # {cat.name}
@@ -282,11 +284,11 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
 
             <select
               className="composer-select"
-              aria-label="Task context"
+              aria-label={t("composer.contextPickerTitle")}
               value={draftContextId}
               onChange={(e) => setDraftContextId(e.target.value)}
             >
-              <option value="">No Context</option>
+              <option value="">{t("kanban.noContext")}</option>
               {contexts.map((ctx) => (
                 <option key={ctx.id} value={ctx.id}>
                   {ctx.symbol} {ctx.name}
@@ -301,7 +303,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
               className="composer-mini-btn"
               onClick={() => setIsEditing(false)}
             >
-              Cancel
+              {t("common.cancel")}
             </button>
             <button
               type="submit"
@@ -309,7 +311,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
               style={{ height: "24px", padding: "0 10px", fontSize: "11.5px" }}
               disabled={saving || !draftTitle.trim()}
             >
-              {saving ? "Saving..." : "Save"}
+              {saving ? t("common.saving") : t("common.save")}
             </button>
           </div>
         </form>
@@ -343,7 +345,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
       <div className="kanban-card-header">
         <div className="kanban-card-badges">
           <span className={`priority-pill is-${task.priority}`}>
-            {PRIORITY_LABELS[task.priority]}
+            {priorityLabels[task.priority]}
           </span>
 
           {matchedContext && (
@@ -372,9 +374,8 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
                 padding: "1px 6px",
                 fontSize: "10px",
               }}
-              title="Linked to a channel stream entry"
             >
-              Linked Entry
+              {t("kanban.linkedEntry")}
             </span>
           )}
         </div>
@@ -384,7 +385,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
             type="button"
             className="icon-action-btn"
             style={{ width: "22px", height: "22px" }}
-            title="Edit Task"
+            title={t("kanban.editTask")}
             onClick={beginEdit}
           >
             <EditIcon size={12} />
@@ -393,7 +394,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
             type="button"
             className="icon-action-btn is-danger"
             style={{ width: "22px", height: "22px" }}
-            title="Delete Task"
+            title={t("kanban.deleteTask")}
             onClick={() => onDelete(task.id)}
           >
             <TrashIcon size={12} />
@@ -402,7 +403,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
             type="button"
             className="icon-action-btn"
             style={{ width: "22px", height: "22px" }}
-            title="Task Options"
+            title={task.title}
             onClick={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               openTaskMenuAt(rect.left, rect.bottom + 4);
@@ -425,7 +426,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
             <button
               type="button"
               className="kanban-cat-chip"
-              title={`Open ${matchedCategory.name} channel`}
+              title={t("kanban.openChannel", { name: matchedCategory.name })}
               onClick={() => onJumpToCategory(matchedCategory.id)}
             >
               <span>#</span>
@@ -435,7 +436,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
             <span className="kanban-cat-chip"># {task.categoryName}</span>
           ) : (
             <span style={{ fontSize: "10.5px", color: "var(--text-muted)" }}>
-              Projectwide
+              {t("kanban.projectwide")}
             </span>
           )}
         </div>
@@ -446,7 +447,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
               type="button"
               className="icon-action-btn"
               style={{ width: "22px", height: "22px" }}
-              title={`Move to ${prevColumn.name}`}
+              title={t("kanban.moveTo", { column: prevColumn.name })}
               onClick={() => onMoveColumn(task.id, prevColumn.id)}
             >
               <ArrowLeftIcon size={13} />
@@ -457,7 +458,7 @@ export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
               type="button"
               className="icon-action-btn"
               style={{ width: "22px", height: "22px" }}
-              title={`Move to ${nextColumn.name}`}
+              title={t("kanban.moveTo", { column: nextColumn.name })}
               onClick={() => onMoveColumn(task.id, nextColumn.id)}
             >
               <ArrowRightIcon size={13} />

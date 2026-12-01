@@ -29,7 +29,7 @@ export function applyThemeVariables(
   context?: ActiveThemeContext,
 ): void {
   const root = document.documentElement;
-  const project = context?.project ?? null;
+  const project = settings.serverThemesEnabled ? (context?.project ?? null) : null;
 
   const effectivePresetId = project?.themePresetId || settings.activePresetId;
   const basePreset =
@@ -159,8 +159,13 @@ export function applyThemeVariables(
   const clampedFontPx = Math.min(72, Math.max(8, Math.round(settings.fontSizePx)));
   root.style.setProperty("--content-font-size", `${clampedFontPx}px`);
 
+  const clampedSidebarPx = Math.min(
+    440,
+    Math.max(190, Math.round(settings.sidebarWidthPx || 256)),
+  );
+  root.style.setProperty("--sidebar-width", `${clampedSidebarPx}px`);
+
   root.dataset.density = settings.uiDensity;
-  root.dataset.sidebarWidth = settings.sidebarWidth;
   root.dataset.corners = effectiveCornerStyle;
   root.dataset.gradients = gradMode;
 }
@@ -211,7 +216,7 @@ function shiftHexLightness(hex: string, delta: number): string {
   return `#${toHexByte(r + delta)}${toHexByte(g + delta)}${toHexByte(b + delta)}`;
 }
 
-export function mixHex(hexA: string, hexB: string, weightB: number): string {
+function mixHex(hexA: string, hexB: string, weightB: number): string {
   const [r1, g1, b1] = parseRgbTuple(hexA);
   const [r2, g2, b2] = parseRgbTuple(hexB);
   const wA = 1 - weightB;

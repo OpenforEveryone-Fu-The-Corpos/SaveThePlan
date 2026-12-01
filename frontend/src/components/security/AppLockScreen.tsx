@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useState } from "react";
+import { useI18n } from "../../i18n";
 import { extractErrorMessage } from "../../ipc/tauriClient";
 import { useSecurityStore } from "../../stores/useSecurityStore";
 import { ShieldLockIcon } from "../icons/LocalIcons";
@@ -18,6 +19,7 @@ interface AppLockScreenProps {
 }
 
 export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlocked }) => {
+  const { t } = useI18n();
   const unlockApp = useSecurityStore((s) => s.unlockApp);
 
   const [password, setPassword] = useState("");
@@ -27,7 +29,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlocked }) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!password) {
-      setErrorText("Enter your workspace password");
+      setErrorText(t("lock.errEmpty"));
       return;
     }
 
@@ -45,19 +47,16 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlocked }) => {
   };
 
   return (
-    <main className="lock-screen-stage" aria-label="Workspace Locked">
+    <main className="lock-screen-stage" aria-label={t("lock.title")}>
       <div className="lock-card">
         <div className="lock-card-badge">
           <ShieldLockIcon size={22} />
         </div>
-        <h1 className="lock-card-title">Workspace Locked</h1>
-        <p className="lock-card-desc">
-          Enter your local SaveThePlan password to unlock your projects and Project Plan boards.
-        </p>
+        <h1 className="lock-card-title">{t("lock.title")}</h1>
+        <p className="lock-card-desc">{t("lock.desc")}</p>
         <p className="form-warning" role="note">
-          <strong>Not encryption.</strong> This lock only hides your workspace inside
-          SaveThePlan. Notes, attachments, the database and backups stay unencrypted on disk.
-          Use BitLocker or EFS to encrypt them.
+          <strong>{t("security.notEncryptionTitle")}</strong>{" "}
+          {t("security.notEncryptionBody")}
         </p>
 
         <form onSubmit={handleSubmit} className="lock-card-form">
@@ -71,7 +70,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlocked }) => {
           <input
             type="password"
             className="form-input"
-            placeholder="Workspace password"
+            placeholder={t("lock.placeholder")}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoFocus
@@ -83,7 +82,7 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({ onUnlocked }) => {
             style={{ width: "100%", justifyContent: "center" }}
             disabled={submitting}
           >
-            Unlock Workspace
+            {t("lock.unlockBtn")}
           </button>
         </form>
       </div>

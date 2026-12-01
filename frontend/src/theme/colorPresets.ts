@@ -153,11 +153,14 @@ export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   useCustomAccent: false,
   customAccentHex: "#E5B842",
   uiDensity: "normal",
-  sidebarWidth: "normal",
+  sidebarWidthPx: 256,
   cornerStyle: "sharp",
   gradientMode: "subtle",
   fontSizePx: 15,
   categoryColorThemeEnabled: true,
+  serverThemesEnabled: true,
+  showChannelEntryCounts: true,
+  language: "en",
   updatedAt: 0,
 };
 

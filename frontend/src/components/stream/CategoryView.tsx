@@ -9,13 +9,16 @@
 // ============================================================================
 
 import React, { useEffect } from "react";
+import { useI18n } from "../../i18n";
 import { useContextMenuStore } from "../../stores/useContextMenuStore";
 import { useProjectStore } from "../../stores/useProjectStore";
 import { useStreamStore } from "../../stores/useStreamStore";
 import {
+  ArchiveIcon,
   BacklinkIcon,
   CloseIcon,
   PinIcon,
+  RestoreIcon,
   SearchIcon,
   StarHighlightIcon,
 } from "../icons/LocalIcons";
@@ -25,13 +28,17 @@ import { EntryList } from "./EntryList";
 import { PinnedEntriesDrawer } from "./PinnedEntriesDrawer";
 
 export const CategoryView: React.FC = () => {
+  const { t } = useI18n();
+
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const categories = useProjectStore((s) => s.categories);
+  const archivedCategories = useProjectStore((s) => s.archivedCategories);
   const activeCategoryId = useProjectStore((s) => s.activeCategoryId);
   const openEditCategoryModal = useProjectStore((s) => s.openEditCategoryModal);
   const toggleCategoryHighlighted = useProjectStore(
     (s) => s.toggleCategoryHighlighted,
   );
+  const unarchiveCategory = useProjectStore((s) => s.unarchiveCategory);
   const openProjectPlanWindow = useProjectStore((s) => s.openProjectPlanWindow);
 
   const entries = useStreamStore((s) => s.entries);
@@ -53,7 +60,9 @@ export const CategoryView: React.FC = () => {
   const openContextMenu = useContextMenuStore((s) => s.openContextMenu);
 
   const activeCategory =
-    categories.find((c) => c.id === activeCategoryId) ?? null;
+    categories.find((c) => c.id === activeCategoryId) ??
+    archivedCategories.find((c) => c.id === activeCategoryId) ??
+    null;
 
   useEffect(() => {
     if (activeProjectId && activeCategoryId) {
@@ -64,10 +73,8 @@ export const CategoryView: React.FC = () => {
   if (!activeProjectId || !activeCategory) {
     return (
       <div className="empty-state-box">
-        <h2 className="empty-state-title">Select or Create a Channel</h2>
-        <p className="empty-state-desc">
-          Choose a text channel from the left sidebar to view and post entries.
-        </p>
+        <h2 className="empty-state-title">{t("stream.selectOrCreate")}</h2>
+        <p className="empty-state-desc">{t("stream.selectOrCreateDesc")}</p>
       </div>
     );
   }
@@ -85,8 +92,8 @@ export const CategoryView: React.FC = () => {
               {
                 id: "highlight_active_channel",
                 label: activeCategory.isHighlighted
-                  ? "Remove Highlight"
-                  : "Highlight Channel",
+                  ? t("sidebar.removeHighlight")
+                  : t("sidebar.highlightChannel"),
                 checked: activeCategory.isHighlighted,
                 onSelect: () => {
                   void toggleCategoryHighlighted(activeCategory);
@@ -94,25 +101,25 @@ export const CategoryView: React.FC = () => {
               },
               {
                 id: "edit_active_channel",
-                label: "Edit Channel & Color",
+                label: t("sidebar.renameChannel"),
                 onSelect: () => openEditCategoryModal(activeCategory),
               },
               {
                 id: "toggle_pinned_drawer",
-                label: "Pinned Entries Drawer",
+                label: t("stream.pinned"),
                 separatorBefore: true,
                 checked: openDrawer === "pinned",
                 onSelect: () => toggleSideDrawer("pinned"),
               },
               {
                 id: "toggle_backlinks_drawer",
-                label: "Backlinks Drawer",
+                label: t("stream.backlinks"),
                 checked: openDrawer === "backlinks",
                 onSelect: () => toggleSideDrawer("backlinks"),
               },
               {
                 id: "open_plan_win",
-                label: "Open Project Plan in Window",
+                label: t("sidebar.openPlanWindow"),
                 separatorBefore: true,
                 onSelect: () => {
                   void openProjectPlanWindow(activeProjectId);
@@ -128,7 +135,7 @@ export const CategoryView: React.FC = () => {
           <h1 className="category-header-title">{activeCategory.name}</h1>
           {activeCategory.isHighlighted && (
             <span
-              title="Highlighted channel"
+              title={t("sidebar.highlightedTooltip")}
               style={{
                 color: "var(--accent)",
                 display: "inline-flex",
@@ -139,7 +146,10 @@ export const CategoryView: React.FC = () => {
             </span>
           )}
           <span className="category-entry-count">
-            · {entries.length} {entries.length === 1 ? "entry" : "entries"}
+            · {entries.length}{" "}
+            {entries.length === 1
+              ? t("stream.entrySingular")
+              : t("stream.entryPlural")}
           </span>
         </div>
 
@@ -150,7 +160,7 @@ export const CategoryView: React.FC = () => {
             onClick={() => toggleSideDrawer("backlinks")}
           >
             <BacklinkIcon size={13} />
-            <span>Backlinks</span>
+            <span>{t("stream.backlinks")}</span>
             <span className="tabular-nums">({backlinks.length})</span>
           </button>
 
@@ -160,7 +170,7 @@ export const CategoryView: React.FC = () => {
             onClick={() => toggleSideDrawer("pinned")}
           >
             <PinIcon size={13} />
-            <span>Pinned</span>
+            <span>{t("stream.pinned")}</span>
             <span className="tabular-nums">({pinnedEntries.length})</span>
           </button>
 
@@ -169,7 +179,7 @@ export const CategoryView: React.FC = () => {
             <input
               type="text"
               className="header-filter-input"
-              placeholder="Filter channel"
+              placeholder={t("stream.filterPlaceholder")}
               value={filterQuery}
               onChange={(e) => setInChannelFilterQuery(e.target.value)}
             />
@@ -178,7 +188,7 @@ export const CategoryView: React.FC = () => {
                 type="button"
                 className="icon-action-btn"
                 style={{ width: "18px", height: "18px" }}
-                aria-label="Clear filter"
+                aria-label={t("stream.clearFilter")}
                 onClick={() => setInChannelFilterQuery("")}
               >
                 <CloseIcon size={11} />
@@ -188,15 +198,39 @@ export const CategoryView: React.FC = () => {
         </div>
       </header>
 
+      {activeCategory.isArchived && (
+        <div className="archived-channel-banner">
+          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+            <ArchiveIcon size={13} />
+            <span>
+              {t("common.archived")} · #{activeCategory.name}
+            </span>
+          </span>
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ height: "25px", fontSize: "11.5px" }}
+            onClick={() => {
+              void unarchiveCategory(activeCategory);
+            }}
+          >
+            <RestoreIcon size={12} />
+            <span>{t("sidebar.restoreChannel")}</span>
+          </button>
+        </div>
+      )}
+
       {activeTopicFilter && (
         <div className="active-filter-bar">
-          <span>Filtering entries by topic #{activeTopicFilter}</span>
+          <span>
+            {t("stream.filteringByTopic", { topic: activeTopicFilter })}
+          </span>
           <button
             type="button"
             className="composer-mini-btn"
             onClick={() => setActiveTopicFilter(null)}
           >
-            Clear Filter
+            {t("stream.clearFilter")}
           </button>
         </div>
       )}

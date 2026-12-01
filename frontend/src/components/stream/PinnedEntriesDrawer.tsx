@@ -9,22 +9,29 @@
 // ============================================================================
 
 import React from "react";
+import { useI18n } from "../../i18n";
 import { useStreamStore } from "../../stores/useStreamStore";
 import { CloseIcon, PinIcon } from "../icons/LocalIcons";
 
 export const PinnedEntriesDrawer: React.FC = () => {
+  const { t, formatShortDate } = useI18n();
+
   const pinnedEntries = useStreamStore((s) => s.pinnedEntries);
   const togglePinEntry = useStreamStore((s) => s.togglePinEntry);
   const closeSideDrawer = useStreamStore((s) => s.closeSideDrawer);
+  const requestJumpToEntry = useStreamStore((s) => s.requestJumpToEntry);
 
   return (
-    <aside className="side-drawer" aria-label="Pinned Entries">
+    <aside
+      className="side-drawer"
+      aria-label={t("pinned.title", { count: pinnedEntries.length })}
+    >
       <div className="side-drawer-header">
-        <span>Pinned ({pinnedEntries.length})</span>
+        <span>{t("pinned.title", { count: pinnedEntries.length })}</span>
         <button
           type="button"
           className="icon-action-btn"
-          aria-label="Close Pinned"
+          aria-label={t("common.close")}
           onClick={closeSideDrawer}
         >
           <CloseIcon size={15} />
@@ -33,13 +40,23 @@ export const PinnedEntriesDrawer: React.FC = () => {
 
       <div className="side-drawer-body">
         {pinnedEntries.length === 0 ? (
-          <p className="form-helper">
-            No pinned entries in this category yet. Click the pin icon on any
-            entry to keep key decisions handy.
-          </p>
+          <p className="form-helper">{t("pinned.empty")}</p>
         ) : (
           pinnedEntries.map((entry) => (
-            <div key={entry.id} className="drawer-card">
+            <div
+              key={entry.id}
+              className="drawer-card is-clickable"
+              role="button"
+              tabIndex={0}
+              title={t("pinned.jumpTooltip")}
+              onClick={() => requestJumpToEntry(entry.id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  requestJumpToEntry(entry.id);
+                }
+              }}
+            >
               <div
                 style={{
                   display: "flex",
@@ -49,16 +66,14 @@ export const PinnedEntriesDrawer: React.FC = () => {
                 }}
               >
                 <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                  {new Date(entry.createdAt).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                  })}
+                  {formatShortDate(entry.createdAt)}
                 </span>
                 <button
                   type="button"
                   className="icon-action-btn is-pinned"
-                  title="Unpin Entry"
-                  onClick={() => {
+                  title={t("entry.unpinEntry")}
+                  onClick={(e) => {
+                    e.stopPropagation();
                     void togglePinEntry(entry);
                   }}
                 >

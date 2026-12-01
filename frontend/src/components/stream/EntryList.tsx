@@ -8,7 +8,8 @@
 // in all copies and derivative works.
 // ============================================================================
 
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useI18n } from "../../i18n";
 import { extractErrorMessage } from "../../ipc/tauriClient";
 import { useDeleteConfirmStore } from "../../stores/useDeleteConfirmStore";
 import { useKanbanStore } from "../../stores/useKanbanStore";
@@ -27,12 +28,16 @@ export const EntryList: React.FC<EntryListProps> = ({
   categoryId,
   categoryName,
 }) => {
+  const { t } = useI18n();
+
   const entries = useStreamStore((s) => s.entries);
   const contexts = useStreamStore((s) => s.contexts);
   const entryTypes = useStreamStore((s) => s.entryTypes);
   const filterQuery = useStreamStore((s) => s.inChannelFilterQuery);
   const activeTopicFilter = useStreamStore((s) => s.activeTopicFilter);
   const editingEntryId = useStreamStore((s) => s.editingEntryId);
+  const jumpToEntryId = useStreamStore((s) => s.jumpToEntryId);
+  const jumpToEntryNonce = useStreamStore((s) => s.jumpToEntryNonce);
 
   const startEditingEntry = useStreamStore((s) => s.startEditingEntry);
   const saveEditedEntry = useStreamStore((s) => s.saveEditedEntry);
@@ -45,6 +50,7 @@ export const EntryList: React.FC<EntryListProps> = ({
   );
   const setActiveTopicFilter = useStreamStore((s) => s.setActiveTopicFilter);
   const revealAttachment = useStreamStore((s) => s.revealAttachment);
+  const clearJumpToEntry = useStreamStore((s) => s.clearJumpToEntry);
 
   const selectCategoryByName = useProjectStore((s) => s.selectCategoryByName);
   const setStageMode = useProjectStore((s) => s.setStageMode);
@@ -57,6 +63,10 @@ export const EntryList: React.FC<EntryListProps> = ({
     kanbanLoadedProjectId === projectId ? rawKanbanColumns : [];
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+  const [highlightedEntryId, setHighlightedEntryId] = useState<string | null>(
+    null,
+  );
 
   const visibleEntries = useMemo(() => {
     const q = filterQuery.trim().toLowerCase();
@@ -65,7 +75,7 @@ export const EntryList: React.FC<EntryListProps> = ({
     return entries.filter((entry) => {
       if (topicLower) {
         const hasTopic = entry.topics.some(
-          (t) => t.toLowerCase() === topicLower,
+          (tp) => tp.toLowerCase() === topicLower,
         );
         if (!hasTopic) {
           return false;
@@ -85,7 +95,7 @@ export const EntryList: React.FC<EntryListProps> = ({
       if (entry.entryType?.name.toLowerCase().includes(q)) {
         return true;
       }
-      if (entry.topics.some((t) => t.toLowerCase().includes(q))) {
+      if (entry.topics.some((tp) => tp.toLowerCase().includes(q))) {
         return true;
       }
       if (entry.linkedTask?.title.toLowerCase().includes(q)) {
@@ -102,21 +112,66 @@ export const EntryList: React.FC<EntryListProps> = ({
     });
   }, [entries, filterQuery, activeTopicFilter]);
 
+  /* Scroll to bottom on normal stream updates unless a jump-to-message request is active */
   useEffect(() => {
-    if (scrollRef.current && !filterQuery && !activeTopicFilter) {
+    if (
+      scrollRef.current &&
+      !filterQuery &&
+      !activeTopicFilter &&
+      !jumpToEntryId
+    ) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [entries.length, categoryId, filterQuery, activeTopicFilter]);
+  }, [entries.length, categoryId, filterQuery, activeTopicFilter, jumpToEntryId]);
+
+  /* Jump to pinned or linked message and highlight it briefly */
+  useEffect(() => {
+    if (!jumpToEntryId) {
+      return;
+    }
+    const container = scrollRef.current;
+    if (!container) {
+      return;
+    }
+    const escapedId =
+      typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(jumpToEntryId)
+        : jumpToEntryId.replace(/"/g, '\\"');
+    const targetEl = container.querySelector<HTMLElement>(
+      `[data-entry-id="${escapedId}"]`,
+    );
+    if (!targetEl) {
+      return;
+    }
+    targetEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    setHighlightedEntryId(jumpToEntryId);
+    clearJumpToEntry();
+
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedEntryId(null);
+      highlightTimerRef.current = null;
+    }, 2000);
+  }, [jumpToEntryId, jumpToEntryNonce, visibleEntries.length, clearJumpToEntry]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
 
   if (entries.length === 0) {
     return (
       <div className="entry-stream-scroll" ref={scrollRef}>
         <div className="empty-state-box">
-          <h3 className="empty-state-title">Start capturing in {categoryName}</h3>
-          <p className="empty-state-desc">
-            Post entries with optional Contexts, Types, and local file attachments.
-            Use [[Channel]] to build automatic Backlinks and #Topic for instant tags.
-          </p>
+          <h3 className="empty-state-title">
+            {t("stream.emptyTitle", { channel: categoryName })}
+          </h3>
+          <p className="empty-state-desc">{t("stream.emptyDesc")}</p>
         </div>
       </div>
     );
@@ -126,10 +181,8 @@ export const EntryList: React.FC<EntryListProps> = ({
     return (
       <div className="entry-stream-scroll" ref={scrollRef}>
         <div className="empty-state-box">
-          <h3 className="empty-state-title">No matching entries</h3>
-          <p className="empty-state-desc">
-            Adjust your filter text or clear the active topic filter to see all entries.
-          </p>
+          <h3 className="empty-state-title">{t("stream.noMatchesTitle")}</h3>
+          <p className="empty-state-desc">{t("stream.noMatchesDesc")}</p>
         </div>
       </div>
     );
@@ -145,6 +198,7 @@ export const EntryList: React.FC<EntryListProps> = ({
           entryTypes={entryTypes}
           kanbanColumns={kanbanColumns}
           isEditing={editingEntryId === entry.id}
+          isJumpHighlighted={highlightedEntryId === entry.id}
           onStartEdit={() => startEditingEntry(entry.id)}
           onCancelEdit={() => startEditingEntry(null)}
           onSaveEdit={(contextId, entryTypeId, bodyMarkdown) =>
@@ -177,14 +231,12 @@ export const EntryList: React.FC<EntryListProps> = ({
             const preview =
               entry.bodyMarkdown.trim().replace(/\s+/g, " ").slice(0, 56) ||
               entry.attachments[0]?.originalFileName ||
-              `Entry in #${categoryName}`;
+              `# ${categoryName}`;
             requestDeleteConfirm({
-              title: "Delete Stream Entry?",
-              targetName:
-                preview.length >= 56 ? `${preview}...` : preview,
-              description:
-                "Permanently deletes this stream entry from your Local Vault along with any attachments no longer referenced by other entries.",
-              confirmLabel: "Delete Entry",
+              title: t("deleteConfirm.entryTitle"),
+              targetName: preview.length >= 56 ? `${preview}...` : preview,
+              description: t("deleteConfirm.entryDesc"),
+              confirmLabel: t("deleteConfirm.entryConfirm"),
               severity: "standard",
               onConfirm: () => deleteEntry(projectId, categoryId, entry.id),
             });

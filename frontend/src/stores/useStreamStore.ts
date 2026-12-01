@@ -10,6 +10,7 @@
 
 import { create } from "zustand";
 import { extractErrorMessage, tauriClient } from "../ipc/tauriClient";
+import { useProjectStore } from "./useProjectStore";
 import type {
   Backlink,
   Entry,
@@ -47,6 +48,8 @@ interface StreamStoreState {
   metadataModalKind: MetadataModalKind;
   metadataModalEditId: string | null;
   editingEntryId: string | null;
+  jumpToEntryId: string | null;
+  jumpToEntryNonce: number;
   streamError: string | null;
 
   loadProjectMetadata: (projectId: string) => Promise<void>;
@@ -61,6 +64,8 @@ interface StreamStoreState {
 
   setInChannelFilterQuery: (query: string) => void;
   setActiveTopicFilter: (topic: string | null) => void;
+  requestJumpToEntry: (entryId: string) => void;
+  clearJumpToEntry: () => void;
   toggleSideDrawer: (kind: Exclude<SideDrawerKind, null>) => void;
   closeSideDrawer: () => void;
 
@@ -123,6 +128,8 @@ export const useStreamStore = create<StreamStoreState>()((set, get) => ({
   metadataModalKind: null,
   metadataModalEditId: null,
   editingEntryId: null,
+  jumpToEntryId: null,
+  jumpToEntryNonce: 0,
   streamError: null,
 
   loadProjectMetadata: async (projectId: string) => {
@@ -235,6 +242,14 @@ export const useStreamStore = create<StreamStoreState>()((set, get) => ({
 
   setInChannelFilterQuery: (query) => set({ inChannelFilterQuery: query }),
   setActiveTopicFilter: (topic) => set({ activeTopicFilter: topic }),
+  requestJumpToEntry: (entryId) =>
+    set((state) => ({
+      jumpToEntryId: entryId,
+      jumpToEntryNonce: state.jumpToEntryNonce + 1,
+      inChannelFilterQuery: "",
+      activeTopicFilter: null,
+    })),
+  clearJumpToEntry: () => set({ jumpToEntryId: null }),
 
   toggleSideDrawer: (kind) => {
     set({ openDrawer: get().openDrawer === kind ? null : kind });
@@ -409,6 +424,7 @@ export const useStreamStore = create<StreamStoreState>()((set, get) => ({
         stagedFilePaths: [],
         streamError: null,
       });
+      useProjectStore.getState().setCategoryEntryCount(categoryId, entries.length);
     } catch (err) {
       set({ streamError: extractErrorMessage(err) });
     }
@@ -467,6 +483,7 @@ export const useStreamStore = create<StreamStoreState>()((set, get) => ({
         projectTopics,
         streamError: null,
       });
+      useProjectStore.getState().setCategoryEntryCount(categoryId, entries.length);
     } catch (err) {
       set({ streamError: extractErrorMessage(err) });
     }

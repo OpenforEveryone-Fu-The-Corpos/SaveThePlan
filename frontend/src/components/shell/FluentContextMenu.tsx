@@ -17,6 +17,8 @@ export const FluentContextMenu: React.FC = () => {
   const isOpen = useContextMenuStore((s) => s.isOpen);
   const rawX = useContextMenuStore((s) => s.x);
   const rawY = useContextMenuStore((s) => s.y);
+  const placement = useContextMenuStore((s) => s.placement);
+  const variant = useContextMenuStore((s) => s.variant);
   const title = useContextMenuStore((s) => s.title);
   const items = useContextMenuStore((s) => s.items);
   const closeContextMenu = useContextMenuStore((s) => s.closeContextMenu);
@@ -42,12 +44,13 @@ export const FluentContextMenu: React.FC = () => {
       pad,
       Math.min(rawX, window.innerWidth - rect.width - pad),
     );
+    const desiredTop = placement === "up" ? rawY - rect.height : rawY;
     const clampedTop = Math.max(
       pad,
-      Math.min(rawY, window.innerHeight - rect.height - pad),
+      Math.min(desiredTop, window.innerHeight - rect.height - pad),
     );
     setCoords({ left: clampedLeft, top: clampedTop });
-  }, [isOpen, rawX, rawY, items.length]);
+  }, [isOpen, rawX, rawY, placement, items.length]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -89,7 +92,7 @@ export const FluentContextMenu: React.FC = () => {
     <div
       ref={menuRef}
       role="menu"
-      className="fluent-context-menu"
+      className={`fluent-context-menu ${variant === "compact-picker" ? "is-compact-picker" : ""}`}
       style={{ left: `${coords.left}px`, top: `${coords.top}px` }}
       onContextMenu={(e) => e.preventDefault()}
     >

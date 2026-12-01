@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useEffect, useState } from "react";
+import { useI18n } from "../../i18n";
 import { extractErrorMessage } from "../../ipc/tauriClient";
 import { useContextMenuStore } from "../../stores/useContextMenuStore";
 import { useDeleteConfirmStore } from "../../stores/useDeleteConfirmStore";
@@ -31,6 +32,8 @@ interface KanbanBoardProps {
 export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   isStandaloneWindow = false,
 }) => {
+  const { t } = useI18n();
+
   const projects = useProjectStore((s) => s.projects);
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const categories = useProjectStore((s) => s.categories);
@@ -81,10 +84,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   if (!activeProject || !activeProjectId) {
     return (
       <div className="empty-state-box">
-        <h2 className="empty-state-title">No Active Project</h2>
-        <p className="empty-state-desc">
-          Select or create a Local Project to open its Project Plan.
-        </p>
+        <h2 className="empty-state-title">{t("kanban.noActiveProject")}</h2>
+        <p className="empty-state-desc">{t("kanban.noActiveProjectDesc")}</p>
       </div>
     );
   }
@@ -154,8 +155,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         return;
       }
       const destTasksWithout = tasks
-        .filter((t) => t.columnId === destColId && t.id !== draggedTaskId)
-        .map((t) => t.id);
+        .filter((tk) => tk.columnId === destColId && tk.id !== draggedTaskId)
+        .map((tk) => tk.id);
       const anchorIdx = destTasksWithout.indexOf(target.targetId);
       const insertPos =
         anchorIdx < 0
@@ -170,7 +171,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     if (target.targetKind === "kanban_column") {
       const destColId = target.targetId;
       const destCount = tasks.filter(
-        (t) => t.columnId === destColId && t.id !== draggedTaskId,
+        (tk) => tk.columnId === destColId && tk.id !== draggedTaskId,
       ).length;
       void moveTask(draggedTaskId, destColId, destCount);
     }
@@ -230,7 +231,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   return (
     <section
       className="kanban-stage"
-      aria-label="Project Plan"
+      aria-label={t("kanban.titleSuffix")}
       onContextMenu={(e) => {
         e.preventDefault();
         openContextMenu(
@@ -239,19 +240,19 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           [
             {
               id: "board_new_task",
-              label: "New Task",
+              label: t("kanban.newTask"),
               onSelect: () => setQuickAddColumnId(columns[0]?.id ?? null),
             },
             {
               id: "board_new_col",
-              label: "Add Column",
+              label: t("kanban.addColumn"),
               onSelect: () => setAddingColumn(true),
             },
             ...(!isStandaloneWindow
               ? [
                   {
                     id: "board_open_win",
-                    label: "Open in Dedicated Second Window",
+                    label: t("sidebar.openPlanWindow"),
                     separatorBefore: true,
                     onSelect: () => {
                       void openProjectPlanWindow(activeProjectId);
@@ -260,33 +261,39 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                 ]
               : []),
           ],
-          "Project Plan",
+          t("kanban.titleSuffix"),
         );
       }}
     >
       <header className="kanban-topbar">
         <div className="kanban-title-group">
           <div className="kanban-title-row">
-            <h1 className="kanban-main-title">{activeProject.name} · Project Plan</h1>
-            <span className="badge-green-local">SERVER PLAN</span>
+            <h1 className="kanban-main-title">
+              {activeProject.name} · {t("kanban.titleSuffix")}
+            </h1>
+            <span className="badge-green-local">
+              {t("kanban.serverPlanBadge")}
+            </span>
           </div>
           <p className="kanban-subtitle">
-            {columns.length} {columns.length === 1 ? "column" : "columns"} ·{" "}
-            {tasks.length} {tasks.length === 1 ? "task" : "tasks"}
+            {t("kanban.statsSummary", {
+              cols: columns.length,
+              tasks: tasks.length,
+            })}
           </p>
         </div>
 
         <div className="kanban-controls-right">
           <select
             className="kanban-filter-select"
-            aria-label="Filter tasks by channel"
+            aria-label={t("kanban.allChannels")}
             value={categoryFilterId ?? ""}
             onChange={(e) => {
               const nextCatId = e.target.value || null;
               void setCategoryFilter(activeProjectId, nextCatId);
             }}
           >
-            <option value="">All Channels</option>
+            <option value="">{t("kanban.allChannels")}</option>
             {categories.map((cat) => (
               <option key={cat.id} value={cat.id}>
                 # {cat.name}
@@ -300,20 +307,20 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             onClick={() => setAddingColumn((prev) => !prev)}
           >
             <PlusIcon size={13} />
-            <span>Add Column</span>
+            <span>{t("kanban.addColumn")}</span>
           </button>
 
           {!isStandaloneWindow && (
             <button
               type="button"
               className="btn-secondary"
-              title="Open Project Plan in dedicated resizable second window"
+              title={t("sidebar.openPlanWindow")}
               onClick={() => {
                 void openProjectPlanWindow(activeProjectId);
               }}
             >
               <ExternalWindowIcon size={13} />
-              <span>Open in Window</span>
+              <span>{t("kanban.openInWindow")}</span>
             </button>
           )}
 
@@ -323,7 +330,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             onClick={() => setQuickAddColumnId(columns[0]?.id ?? null)}
           >
             <PlusIcon size={13} />
-            <span>New Task</span>
+            <span>{t("kanban.newTask")}</span>
           </button>
         </div>
       </header>
@@ -347,7 +354,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             type="text"
             className="form-input"
             style={{ flex: 1, minWidth: "190px", height: "28px" }}
-            placeholder="New column name (for example Review or Blocked)"
+            placeholder={t("kanban.newColPlaceholder")}
             value={newColumnName}
             onChange={(e) => setNewColumnName(e.target.value)}
             autoFocus
@@ -367,10 +374,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               checked={newColumnDone}
               onChange={(e) => setNewColumnDone(e.target.checked)}
             />
-            <span>Marks tasks completed</span>
+            <span>{t("kanban.marksCompleted")}</span>
           </label>
           <button type="submit" className="btn-primary-gold" style={{ height: "28px" }}>
-            Create Column
+            {t("kanban.createColumn")}
           </button>
           <button
             type="button"
@@ -378,7 +385,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             style={{ height: "28px" }}
             onClick={() => setAddingColumn(false)}
           >
-            Cancel
+            {t("common.cancel")}
           </button>
         </form>
       )}
@@ -397,7 +404,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
           <button
             type="button"
             className="icon-action-btn"
-            aria-label="Dismiss error"
+            aria-label={t("common.dismissError")}
             onClick={clearKanbanError}
           >
             <CloseIcon size={13} />
@@ -413,7 +420,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
         }}
       >
         {columns.map((col, colIndex) => {
-          const colTasks = tasks.filter((t) => t.columnId === col.id);
+          const colTasks = tasks.filter((tk) => tk.columnId === col.id);
           const prevCol = colIndex > 0 ? columns[colIndex - 1] : null;
           const nextCol =
             colIndex + 1 < columns.length ? columns[colIndex + 1] : null;
@@ -451,10 +458,13 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               onShiftColumnRight={() => handleShiftColumn(col.id, 1)}
               onDeleteColumn={() => {
                 requestDeleteConfirm({
-                  title: "Delete Project Plan Column?",
+                  title: t("deleteConfirm.columnTitle"),
                   targetName: col.name,
-                  description: `Deletes the "${col.name}" column. All ${colTasks.length} ${colTasks.length === 1 ? "task" : "tasks"} currently inside it will be moved safely to another column.`,
-                  confirmLabel: "Delete Column",
+                  description: t("deleteConfirm.columnDesc", {
+                    name: col.name,
+                    count: colTasks.length,
+                  }),
+                  confirmLabel: t("deleteConfirm.columnConfirm"),
                   severity: "standard",
                   onConfirm: () => deleteColumn(activeProjectId, col.id, null),
                 });
@@ -464,13 +474,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
               onSaveTaskEdit={handleSaveTaskEdit}
               onChangeTaskPriority={handleChangeTaskPriority}
               onDeleteTask={(taskId) => {
-                const targetTask = tasks.find((t) => t.id === taskId);
+                const targetTask = tasks.find((tk) => tk.id === taskId);
                 requestDeleteConfirm({
-                  title: "Delete Project Plan Task?",
-                  targetName: targetTask?.title ?? "Kanban Task",
-                  description:
-                    "Permanently removes this task from your Project Plan and deletes its JSON file inside your Local Vault.",
-                  confirmLabel: "Delete Task",
+                  title: t("deleteConfirm.taskTitle"),
+                  targetName: targetTask?.title ?? t("search.kindTask"),
+                  description: t("deleteConfirm.taskDesc"),
+                  confirmLabel: t("deleteConfirm.taskConfirm"),
                   severity: "standard",
                   onConfirm: () => deleteTask(activeProjectId, taskId),
                 });

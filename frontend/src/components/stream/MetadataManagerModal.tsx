@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useEffect, useState } from "react";
+import { useI18n } from "../../i18n";
 import { extractErrorMessage } from "../../ipc/tauriClient";
 import { useProjectStore } from "../../stores/useProjectStore";
 import { useStreamStore } from "../../stores/useStreamStore";
@@ -17,6 +18,8 @@ import { METADATA_COLOR_CHOICES } from "../../theme/colorPresets";
 import { CloseIcon, PlusIcon, TrashIcon } from "../icons/LocalIcons";
 
 export const MetadataManagerModal: React.FC = () => {
+  const { t } = useI18n();
+
   const modalKind = useStreamStore((s) => s.metadataModalKind);
   const metadataModalEditId = useStreamStore((s) => s.metadataModalEditId);
   const contexts = useStreamStore((s) => s.contexts);
@@ -106,14 +109,12 @@ export const MetadataManagerModal: React.FC = () => {
     const trimmedName = name.trim();
     if (!trimmedName) {
       setLocalError(
-        isContext
-          ? "Context Name cannot be empty"
-          : "Type Name cannot be empty",
+        isContext ? t("meta.contextNameEmpty") : t("meta.typeNameEmpty"),
       );
       return;
     }
     if (!/^#[0-9A-Fa-f]{6}$/.test(colorHex)) {
-      setLocalError("Enter a valid 6-digit hex color such as #3B82F6");
+      setLocalError(t("theme.invalidHex"));
       return;
     }
 
@@ -204,21 +205,21 @@ export const MetadataManagerModal: React.FC = () => {
         style={{ maxWidth: "490px" }}
         role="dialog"
         aria-modal="true"
-        aria-label={isContext ? "Customize Server Contexts" : "Customize Server Types"}
+        aria-label={isContext ? t("meta.contexts") : t("meta.entryTypes")}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
           <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
             <h2 className="modal-title">
-              {isContext ? "Contexts" : "Entry Types"}
+              {isContext ? t("meta.contexts") : t("meta.entryTypes")}
               {activeProject ? ` · ${activeProject.name}` : ""}
             </h2>
-            <span className="badge-green-local">SERVER ONLY</span>
+            <span className="badge-green-local">{t("meta.serverOnly")}</span>
           </div>
           <button
             type="button"
             className="icon-action-btn"
-            aria-label="Close"
+            aria-label={t("common.close")}
             onClick={closeMetadataModal}
           >
             <CloseIcon size={16} />
@@ -230,8 +231,8 @@ export const MetadataManagerModal: React.FC = () => {
             <div className="form-field">
               <span className="form-label">
                 {isContext
-                  ? "Select Context to customize or create new (only affects this server)"
-                  : "Select Type to customize or create new (only affects this server)"}
+                  ? t("meta.selectContextHint")
+                  : t("meta.selectTypeHint")}
               </span>
               <div className="metadata-item-strip">
                 {items.map((item) => {
@@ -265,7 +266,7 @@ export const MetadataManagerModal: React.FC = () => {
                   onClick={() => loadItemIntoForm(null)}
                 >
                   <PlusIcon size={11} />
-                  <span>New</span>
+                  <span>{t("common.new")}</span>
                 </button>
               </div>
             </div>
@@ -281,7 +282,7 @@ export const MetadataManagerModal: React.FC = () => {
             >
               <div className="form-field">
                 <label className="form-label" htmlFor="meta_name_input">
-                  {isContext ? "Context Name" : "Type Name"}
+                  {isContext ? t("meta.contextName") : t("meta.typeName")}
                 </label>
                 <input
                   id="meta_name_input"
@@ -289,8 +290,8 @@ export const MetadataManagerModal: React.FC = () => {
                   className="form-input"
                   placeholder={
                     isContext
-                      ? "Architecture, Client, Sprint"
-                      : "Milestone, Decision, Question"
+                      ? t("meta.contextPlaceholder")
+                      : t("meta.typePlaceholder")
                   }
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -300,14 +301,14 @@ export const MetadataManagerModal: React.FC = () => {
 
               <div className="form-field">
                 <label className="form-label" htmlFor="meta_symbol_input">
-                  Symbol
+                  {t("meta.symbol")}
                 </label>
                 <input
                   id="meta_symbol_input"
                   type="text"
                   className="form-input"
                   maxLength={4}
-                  placeholder="Auto"
+                  placeholder={t("meta.symbolAuto")}
                   value={symbol}
                   onChange={(e) => setSymbol(e.target.value)}
                 />
@@ -315,7 +316,7 @@ export const MetadataManagerModal: React.FC = () => {
             </div>
 
             <div className="form-field">
-              <span className="form-label">Color (Presets or Custom Hex)</span>
+              <span className="form-label">{t("meta.colorLabel")}</span>
               <div className="color-preset-grid">
                 {METADATA_COLOR_CHOICES.map((choice) => {
                   const selected =
@@ -359,7 +360,7 @@ export const MetadataManagerModal: React.FC = () => {
                 }}
               >
                 <label
-                  title="Pick any custom color"
+                  title={t("common.choose")}
                   style={{
                     width: "30px",
                     height: "30px",
@@ -374,7 +375,7 @@ export const MetadataManagerModal: React.FC = () => {
                 >
                   <input
                     type="color"
-                    aria-label="Custom hex color picker"
+                    aria-label={t("meta.colorLabel")}
                     value={
                       /^#[0-9A-Fa-f]{6}$/.test(colorHex) ? colorHex : "#E5B842"
                     }
@@ -401,34 +402,40 @@ export const MetadataManagerModal: React.FC = () => {
                     height: "30px",
                     fontFamily: "var(--font-mono)",
                   }}
-                  aria-label="Custom hex color code"
+                  aria-label={t("meta.colorLabel")}
                   placeholder="#E5B842"
                   value={customHexDraft}
                   onChange={(e) => handleApplyCustomHex(e.target.value)}
                 />
 
                 <span className="form-helper" style={{ flex: 1 }}>
-                  Pick any custom color — saved per server.
+                  {t("meta.customColorHint")}
                 </span>
               </div>
             </div>
 
             <div className="form-field">
-              <span className="form-label">Live Preview</span>
+              <span className="form-label">{t("meta.livePreview")}</span>
               <div className="live-preview-bar">
                 <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                  Badge &amp; Composer Pill
+                  {t("meta.badgeAndPill")}
                 </span>
                 <span
-                  className="meta-badge"
+                  className="entry-framed-badge"
                   style={{
-                    backgroundColor: hexToRgba(colorHex, 0.16),
+                    backgroundColor: hexToRgba(colorHex, 0.14),
                     borderColor: hexToRgba(colorHex, 0.45),
                     color: colorHex,
                   }}
                 >
-                  <span>{derivedSymbol}</span>
-                  <span>{previewLabel}</span>
+                  <span className="entry-framed-badge-label">
+                    {isContext
+                      ? t("entry.contextBadgeLabel")
+                      : t("entry.typeBadgeLabel")}
+                  </span>
+                  <span className="entry-framed-badge-value">
+                    {derivedSymbol} {previewLabel}
+                  </span>
                 </span>
               </div>
             </div>
@@ -448,7 +455,7 @@ export const MetadataManagerModal: React.FC = () => {
                 }}
               >
                 <TrashIcon size={13} />
-                <span>Delete</span>
+                <span>{t("common.delete")}</span>
               </button>
             )}
 
@@ -458,14 +465,16 @@ export const MetadataManagerModal: React.FC = () => {
                 className="btn-secondary"
                 onClick={closeMetadataModal}
               >
-                Cancel
+                {t("common.cancel")}
               </button>
               <button
                 type="submit"
                 className="btn-primary-gold"
                 disabled={isSubmitting}
               >
-                {editingItem ? "Save Changes" : "Create and Select"}
+                {editingItem
+                  ? t("common.saveChanges")
+                  : t("meta.createAndSelect")}
               </button>
             </div>
           </div>

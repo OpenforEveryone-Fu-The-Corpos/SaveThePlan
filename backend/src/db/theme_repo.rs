@@ -11,8 +11,8 @@
 //! SQLite repository for the 20 local Theme Studio presets, Appearance settings, and Security preferences.
 
 use crate::domain::models::{
-    validate_hex_color, CornerStyle, GradientMode, SidebarWidth, ThemePreset, ThemeSettings,
-    ThemeStudioBundle, UiDensity, UpdateThemeSettingsInput,
+    validate_hex_color, CornerStyle, GradientMode, ThemePreset, ThemeSettings, ThemeStudioBundle,
+    UiDensity, UpdateThemeSettingsInput,
 };
 use crate::error::AppError;
 use chrono::Utc;
@@ -72,33 +72,43 @@ pub fn get_theme_preset_by_id(
 pub fn get_theme_settings(conn: &Connection) -> Result<ThemeSettings, AppError> {
     conn.query_row(
         "SELECT active_preset_id, use_custom_accent, custom_accent_hex,
-                ui_density, sidebar_width, corner_style, gradient_mode, font_size_px,
-                category_color_theme_enabled, updated_at
+                ui_density, sidebar_width_px, corner_style, gradient_mode, font_size_px,
+                category_color_theme_enabled, server_themes_enabled, show_channel_entry_counts,
+                language, updated_at
          FROM theme_settings
          WHERE id = 1",
         [],
         |row| {
             let use_custom_int: i64 = row.get(1)?;
             let density_raw: String = row.get(3)?;
-            let sidebar_raw: String = row.get(4)?;
+            let sidebar_width_px: i64 = row.get(4)?;
             let corner_raw: String = row.get(5)?;
             let grad_raw: String = row.get(6)?;
             let cat_theme_int: i64 = row.get(8)?;
+            let server_themes_int: i64 = row.get(9)?;
+            let show_counts_int: i64 = row.get(10)?;
+            let language_raw: String = row.get(11)?;
 
             Ok(ThemeSettings {
                 active_preset_id: row.get(0)?,
                 use_custom_accent: use_custom_int != 0,
                 custom_accent_hex: row.get(2)?,
                 ui_density: UiDensity::from_str_checked(&density_raw).unwrap_or(UiDensity::Normal),
-                sidebar_width: SidebarWidth::from_str_checked(&sidebar_raw)
-                    .unwrap_or(SidebarWidth::Normal),
+                sidebar_width_px: sidebar_width_px.clamp(190, 440),
                 corner_style: CornerStyle::from_str_checked(&corner_raw)
                     .unwrap_or(CornerStyle::Sharp),
                 gradient_mode: GradientMode::from_str_checked(&grad_raw)
                     .unwrap_or(GradientMode::Subtle),
                 font_size_px: row.get(7)?,
                 category_color_theme_enabled: cat_theme_int != 0,
-                updated_at: row.get(9)?,
+                server_themes_enabled: server_themes_int != 0,
+                show_channel_entry_counts: show_counts_int != 0,
+                language: if language_raw.trim().is_empty() {
+                    "en".to_string()
+                } else {
+                    language_raw
+                },
+                updated_at: row.get(12)?,
             })
         },
     )
@@ -118,6 +128,19 @@ pub fn update_theme_settings(
         ));
     }
 
+    if !(190..=440).contains(&input.sidebar_width_px) {
+        return Err(AppError::Validation(
+            "Sidebar width must be between 190 px and 440 px".to_string(),
+        ));
+    }
+
+    let clean_lang = input.language.trim().to_ascii_lowercase();
+    let final_lang = if clean_lang.is_empty() || clean_lang.len() > 10 {
+        "en".to_string()
+    } else {
+        clean_lang
+    };
+
     let now_ms = Utc::now().timestamp_millis();
     conn.execute(
         "UPDATE theme_settings
@@ -125,23 +148,29 @@ pub fn update_theme_settings(
              use_custom_accent = ?2,
              custom_accent_hex = ?3,
              ui_density = ?4,
-             sidebar_width = ?5,
+             sidebar_width_px = ?5,
              corner_style = ?6,
              gradient_mode = ?7,
              font_size_px = ?8,
              category_color_theme_enabled = ?9,
-             updated_at = ?10
+             server_themes_enabled = ?10,
+             show_channel_entry_counts = ?11,
+             language = ?12,
+             updated_at = ?13
          WHERE id = 1",
         params![
             input.active_preset_id.trim(),
             i64::from(input.use_custom_accent),
             clean_accent,
             input.ui_density.as_str(),
-            input.sidebar_width.as_str(),
+            input.sidebar_width_px,
             input.corner_style.as_str(),
             input.gradient_mode.as_str(),
             input.font_size_px,
             i64::from(input.category_color_theme_enabled),
+            i64::from(input.server_themes_enabled),
+            i64::from(input.show_channel_entry_counts),
+            final_lang,
             now_ms,
         ],
     )?;
@@ -271,8 +300,12 @@ mod tests {
         assert_eq!(bundle.presets.len(), 20);
         assert_eq!(bundle.settings.active_preset_id, "discord_ash");
         assert_eq!(bundle.settings.corner_style, CornerStyle::Sharp);
+        assert_eq!(bundle.settings.sidebar_width_px, 256);
         assert_eq!(bundle.settings.font_size_px, 15);
         assert!(bundle.settings.category_color_theme_enabled);
+        assert!(bundle.settings.server_themes_enabled);
+        assert!(bundle.settings.show_channel_entry_counts);
+        assert_eq!(bundle.settings.language, "en");
 
         let updated = update_theme_settings(
             &conn,
@@ -281,11 +314,14 @@ mod tests {
                 use_custom_accent: true,
                 custom_accent_hex: "#00ff99".to_string(),
                 ui_density: UiDensity::Compact,
-                sidebar_width: SidebarWidth::Wide,
+                sidebar_width_px: 312,
                 corner_style: CornerStyle::Soft,
                 gradient_mode: GradientMode::Rich,
                 font_size_px: 48,
                 category_color_theme_enabled: false,
+                server_themes_enabled: false,
+                show_channel_entry_counts: false,
+                language: "de".to_string(),
             },
         )
         .unwrap();
@@ -294,11 +330,14 @@ mod tests {
         assert!(updated.use_custom_accent);
         assert_eq!(updated.custom_accent_hex, "#00FF99");
         assert_eq!(updated.ui_density, UiDensity::Compact);
-        assert_eq!(updated.sidebar_width, SidebarWidth::Wide);
+        assert_eq!(updated.sidebar_width_px, 312);
         assert_eq!(updated.corner_style, CornerStyle::Soft);
         assert_eq!(updated.gradient_mode, GradientMode::Rich);
         assert_eq!(updated.font_size_px, 48);
         assert!(!updated.category_color_theme_enabled);
+        assert!(!updated.server_themes_enabled);
+        assert!(!updated.show_channel_entry_counts);
+        assert_eq!(updated.language, "de");
 
         let invalid_font = update_theme_settings(
             &conn,
@@ -307,14 +346,36 @@ mod tests {
                 use_custom_accent: false,
                 custom_accent_hex: "#5865F2".to_string(),
                 ui_density: UiDensity::Normal,
-                sidebar_width: SidebarWidth::Normal,
+                sidebar_width_px: 256,
                 corner_style: CornerStyle::Round,
                 gradient_mode: GradientMode::Flat,
                 font_size_px: 75,
                 category_color_theme_enabled: true,
+                server_themes_enabled: true,
+                show_channel_entry_counts: true,
+                language: "en".to_string(),
             },
         );
         assert!(invalid_font.is_err());
+
+        let invalid_sidebar = update_theme_settings(
+            &conn,
+            &UpdateThemeSettingsInput {
+                active_preset_id: "pure_oled_black".to_string(),
+                use_custom_accent: false,
+                custom_accent_hex: "#5865F2".to_string(),
+                ui_density: UiDensity::Normal,
+                sidebar_width_px: 120,
+                corner_style: CornerStyle::Round,
+                gradient_mode: GradientMode::Flat,
+                font_size_px: 15,
+                category_color_theme_enabled: true,
+                server_themes_enabled: true,
+                show_channel_entry_counts: true,
+                language: "en".to_string(),
+            },
+        );
+        assert!(invalid_sidebar.is_err());
 
         let initial_sec = get_stored_security_record(&conn).unwrap();
         assert!(!initial_sec.screen_protection_enabled);

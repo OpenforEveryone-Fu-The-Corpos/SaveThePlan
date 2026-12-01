@@ -422,10 +422,12 @@ pub fn create_category(
 
 pub fn get_category_by_id(conn: &Connection, category_id: &str) -> Result<Category, AppError> {
     conn.query_row(
-        "SELECT id, project_id, group_id, name, name_normalized, slug, channel_symbol,
-                description, color_hex, is_highlighted, vault_folder_path, sort_order, is_archived, created_at, updated_at
-         FROM categories
-         WHERE id = ?1",
+        "SELECT c.id, c.project_id, c.group_id, c.name, c.name_normalized, c.slug, c.channel_symbol,
+                c.description, c.color_hex, c.is_highlighted, c.vault_folder_path, c.sort_order, c.is_archived,
+                c.created_at, c.updated_at,
+                (SELECT COUNT(*) FROM entries e WHERE e.category_id = c.id) AS entry_count
+         FROM categories c
+         WHERE c.id = ?1",
         params![category_id],
         map_category_row,
     )
@@ -440,10 +442,12 @@ pub fn find_category_by_normalized_name(
 ) -> Result<Option<Category>, AppError> {
     let found = conn
         .query_row(
-            "SELECT id, project_id, group_id, name, name_normalized, slug, channel_symbol,
-                    description, color_hex, is_highlighted, vault_folder_path, sort_order, is_archived, created_at, updated_at
-             FROM categories
-             WHERE project_id = ?1 AND name_normalized = ?2",
+            "SELECT c.id, c.project_id, c.group_id, c.name, c.name_normalized, c.slug, c.channel_symbol,
+                    c.description, c.color_hex, c.is_highlighted, c.vault_folder_path, c.sort_order, c.is_archived,
+                    c.created_at, c.updated_at,
+                    (SELECT COUNT(*) FROM entries e WHERE e.category_id = c.id) AS entry_count
+             FROM categories c
+             WHERE c.project_id = ?1 AND c.name_normalized = ?2",
             params![project_id, name_normalized],
             map_category_row,
         )
@@ -458,7 +462,9 @@ pub fn list_categories_for_project(
 ) -> Result<Vec<Category>, AppError> {
     let sql = if include_archived {
         "SELECT c.id, c.project_id, c.group_id, c.name, c.name_normalized, c.slug, c.channel_symbol,
-                c.description, c.color_hex, c.is_highlighted, c.vault_folder_path, c.sort_order, c.is_archived, c.created_at, c.updated_at
+                c.description, c.color_hex, c.is_highlighted, c.vault_folder_path, c.sort_order, c.is_archived,
+                c.created_at, c.updated_at,
+                (SELECT COUNT(*) FROM entries e WHERE e.category_id = c.id) AS entry_count
          FROM categories c
          LEFT JOIN category_groups cg ON cg.id = c.group_id
          WHERE c.project_id = ?1
@@ -469,7 +475,9 @@ pub fn list_categories_for_project(
                   c.created_at ASC"
     } else {
         "SELECT c.id, c.project_id, c.group_id, c.name, c.name_normalized, c.slug, c.channel_symbol,
-                c.description, c.color_hex, c.is_highlighted, c.vault_folder_path, c.sort_order, c.is_archived, c.created_at, c.updated_at
+                c.description, c.color_hex, c.is_highlighted, c.vault_folder_path, c.sort_order, c.is_archived,
+                c.created_at, c.updated_at,
+                (SELECT COUNT(*) FROM entries e WHERE e.category_id = c.id) AS entry_count
          FROM categories c
          LEFT JOIN category_groups cg ON cg.id = c.group_id
          WHERE c.project_id = ?1 AND c.is_archived = 0
@@ -836,6 +844,7 @@ fn map_category_row(row: &Row<'_>) -> rusqlite::Result<Category> {
         vault_folder_path: row.get(10)?,
         sort_order: row.get(11)?,
         is_archived: archived_int != 0,
+        entry_count: row.get(15)?,
         created_at: row.get(13)?,
         updated_at: row.get(14)?,
     })

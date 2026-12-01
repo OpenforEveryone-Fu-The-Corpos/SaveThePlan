@@ -19,7 +19,7 @@ use std::path::Path;
 use uuid::Uuid;
 
 const SCHEMA_SQL: &str = include_str!("../../sql/schema.sql");
-const TARGET_SCHEMA_USER_VERSION: i64 = 4;
+const TARGET_SCHEMA_USER_VERSION: i64 = 5;
 
 pub fn open_database(db_path: &Path) -> Result<Connection, AppError> {
     if let Some(parent) = db_path.parent() {
@@ -199,6 +199,42 @@ fn migrate_existing_database_to_v2(conn: &mut Connection) -> Result<(), AppError
             conn.execute_batch(
                 "ALTER TABLE theme_settings
                  ADD COLUMN category_color_theme_enabled INTEGER NOT NULL DEFAULT 1 CHECK (category_color_theme_enabled IN (0, 1));",
+            )?;
+        }
+        if !column_exists(conn, "theme_settings", "sidebar_width_px")? {
+            conn.execute_batch(
+                "ALTER TABLE theme_settings
+                 ADD COLUMN sidebar_width_px INTEGER NOT NULL DEFAULT 256 CHECK (sidebar_width_px BETWEEN 190 AND 440);",
+            )?;
+            if column_exists(conn, "theme_settings", "sidebar_width")? {
+                conn.execute(
+                    "UPDATE theme_settings
+                     SET sidebar_width_px = CASE sidebar_width
+                         WHEN 'narrow' THEN 204
+                         WHEN 'wide' THEN 300
+                         ELSE 256
+                     END
+                     WHERE id = 1",
+                    [],
+                )?;
+            }
+        }
+        if !column_exists(conn, "theme_settings", "server_themes_enabled")? {
+            conn.execute_batch(
+                "ALTER TABLE theme_settings
+                 ADD COLUMN server_themes_enabled INTEGER NOT NULL DEFAULT 1 CHECK (server_themes_enabled IN (0, 1));",
+            )?;
+        }
+        if !column_exists(conn, "theme_settings", "show_channel_entry_counts")? {
+            conn.execute_batch(
+                "ALTER TABLE theme_settings
+                 ADD COLUMN show_channel_entry_counts INTEGER NOT NULL DEFAULT 1 CHECK (show_channel_entry_counts IN (0, 1));",
+            )?;
+        }
+        if !column_exists(conn, "theme_settings", "language")? {
+            conn.execute_batch(
+                "ALTER TABLE theme_settings
+                 ADD COLUMN language TEXT NOT NULL DEFAULT 'en';",
             )?;
         }
     }
@@ -509,16 +545,20 @@ mod tests {
         let user_ver: i64 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_ver, 4);
+        assert_eq!(user_ver, 5);
 
-        let cat_theme_default: i64 = conn
+        let (cat_theme_default, server_themes_default, counts_default, width_default, lang_default): (i64, i64, i64, i64, String) = conn
             .query_row(
-                "SELECT category_color_theme_enabled FROM theme_settings WHERE id = 1",
+                "SELECT category_color_theme_enabled, server_themes_enabled, show_channel_entry_counts, sidebar_width_px, language FROM theme_settings WHERE id = 1",
                 [],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )
             .unwrap();
         assert_eq!(cat_theme_default, 1);
+        assert_eq!(server_themes_default, 1);
+        assert_eq!(counts_default, 1);
+        assert_eq!(width_default, 256);
+        assert_eq!(lang_default, "en");
 
         let preset_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM theme_presets", [], |r| r.get(0))

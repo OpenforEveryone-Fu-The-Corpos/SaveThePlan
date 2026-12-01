@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useCallback, useEffect, useState } from "react";
+import { useI18n } from "../../i18n";
 import { extractErrorMessage, tauriClient } from "../../ipc/tauriClient";
 import { useProjectStore } from "../../stores/useProjectStore";
 import type { GlobalSearchHit } from "../../types/kanban";
@@ -23,6 +24,8 @@ import {
 } from "../icons/LocalIcons";
 
 export const ProjectOverview: React.FC = () => {
+  const { t, formatDateTime } = useI18n();
+
   const projects = useProjectStore((s) => s.projects);
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const categories = useProjectStore((s) => s.categories);
@@ -72,18 +75,15 @@ export const ProjectOverview: React.FC = () => {
   if (!activeProject) {
     return (
       <div className="empty-state-box">
-        <h2 className="empty-state-title">Welcome to SaveThePlan</h2>
-        <p className="empty-state-desc">
-          Create a Local Project from the left icon rail to capture channel streams,
-          automatic backlinks, local file attachments, and projectwide Kanban plans offline.
-        </p>
+        <h2 className="empty-state-title">{t("overview.welcomeTitle")}</h2>
+        <p className="empty-state-desc">{t("overview.welcomeDesc")}</p>
         <button
           type="button"
           className="btn-primary-gold"
           onClick={openCreateProjectModal}
         >
           <PlusIcon size={15} />
-          <span>Create Local Project</span>
+          <span>{t("rail.createProject")}</span>
         </button>
       </div>
     );
@@ -93,7 +93,7 @@ export const ProjectOverview: React.FC = () => {
     try {
       await saveProjectOverview(activeProject.id, draftOverview);
       setIsEditingNotes(false);
-      setSaveNotice("Saved to SQLite and overview.md");
+      setSaveNotice(t("overview.savedNotice"));
       setOverviewError(null);
     } catch (err) {
       setOverviewError(extractErrorMessage(err));
@@ -107,17 +107,8 @@ export const ProjectOverview: React.FC = () => {
     }
   };
 
-  const formatTimestamp = (epochMs: number): string => {
-    return new Date(epochMs).toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
-
   return (
-    <section className="overview-stage" aria-label="Project Overview">
+    <section className="overview-stage" aria-label={t("sidebar.overview")}>
       <header
         style={{
           display: "flex",
@@ -130,12 +121,14 @@ export const ProjectOverview: React.FC = () => {
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
             <h1 style={{ fontSize: "17px", fontWeight: 800 }}>
-              {activeProject.name} · Overview
+              {activeProject.name} · {t("sidebar.overview")}
             </h1>
-            <span className="badge-green-local">LOCAL VAULT</span>
+            <span className="badge-green-local">
+              {t("overview.localVaultBadge")}
+            </span>
           </div>
           <p style={{ fontSize: "11.5px", color: "var(--text-muted)", marginTop: "2px" }}>
-            Vault path: {activeProject.vaultFolderPath}
+            {t("overview.vaultPath", { path: activeProject.vaultFolderPath })}
           </p>
         </div>
 
@@ -146,10 +139,10 @@ export const ProjectOverview: React.FC = () => {
             onClick={() => {
               void refreshOverviewData(activeProject.id);
             }}
-            title="Refresh project metrics and activity"
+            title={t("common.refresh")}
           >
             <RefreshIcon size={14} />
-            <span>Refresh</span>
+            <span>{t("common.refresh")}</span>
           </button>
 
           <button
@@ -160,7 +153,7 @@ export const ProjectOverview: React.FC = () => {
             }}
           >
             <FolderVaultIcon size={15} />
-            <span>Open Vault</span>
+            <span>{t("overview.openVault")}</span>
           </button>
 
           <button
@@ -169,7 +162,7 @@ export const ProjectOverview: React.FC = () => {
             onClick={() => openCreateCategoryModal(null)}
           >
             <PlusIcon size={15} />
-            <span>New Channel</span>
+            <span>{t("overview.newChannel")}</span>
           </button>
         </div>
       </header>
@@ -179,12 +172,12 @@ export const ProjectOverview: React.FC = () => {
       <div className="overview-metrics-grid">
         <div className="metric-card">
           <div className="metric-value">{stats?.categoriesCount ?? categories.length}</div>
-          <div className="metric-label">Categories</div>
+          <div className="metric-label">{t("overview.metricChannels")}</div>
         </div>
 
         <div className="metric-card">
           <div className="metric-value">{stats?.totalEntriesCount ?? 0}</div>
-          <div className="metric-label">Total Entries</div>
+          <div className="metric-label">{t("overview.metricEntries")}</div>
         </div>
 
         <button
@@ -195,7 +188,7 @@ export const ProjectOverview: React.FC = () => {
           <div className="metric-value" style={{ color: "var(--accent)" }}>
             {stats?.plannedTasksCount ?? 0}
           </div>
-          <div className="metric-label">Planned Tasks</div>
+          <div className="metric-label">{t("overview.metricPlanned")}</div>
         </button>
 
         <button
@@ -206,7 +199,7 @@ export const ProjectOverview: React.FC = () => {
           <div className="metric-value" style={{ color: "var(--warning)" }}>
             {stats?.inProgressTasksCount ?? 0}
           </div>
-          <div className="metric-label">In Progress Tasks</div>
+          <div className="metric-label">{t("overview.metricInProgress")}</div>
         </button>
 
         <button
@@ -217,17 +210,17 @@ export const ProjectOverview: React.FC = () => {
           <div className="metric-value" style={{ color: "var(--success)" }}>
             {stats?.doneTasksCount ?? 0}
           </div>
-          <div className="metric-label">Done Tasks</div>
+          <div className="metric-label">{t("overview.metricDone")}</div>
         </button>
 
         <div className="metric-card">
           <div className="metric-value">{stats?.pinnedEntriesCount ?? 0}</div>
-          <div className="metric-label">Pinned Entries</div>
+          <div className="metric-label">{t("overview.metricPinned")}</div>
         </div>
 
         <div className="metric-card">
           <div className="metric-value">{stats?.localAttachmentsCount ?? 0}</div>
-          <div className="metric-label">Local Attachments</div>
+          <div className="metric-label">{t("overview.metricAttachments")}</div>
         </div>
       </div>
 
@@ -235,7 +228,7 @@ export const ProjectOverview: React.FC = () => {
         <div className="surface-panel">
           <div className="surface-panel-header">
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <h2 className="surface-panel-title">Project Overview Notes (overview.md)</h2>
+              <h2 className="surface-panel-title">{t("overview.notesTitle")}</h2>
               {saveNotice && !isEditingNotes && (
                 <span
                   style={{
@@ -264,7 +257,7 @@ export const ProjectOverview: React.FC = () => {
                       setIsEditingNotes(false);
                     }}
                   >
-                    Cancel
+                    {t("common.cancel")}
                   </button>
                   <button
                     type="button"
@@ -274,7 +267,7 @@ export const ProjectOverview: React.FC = () => {
                       void handleSaveNotes();
                     }}
                   >
-                    Save Overview
+                    {t("overview.saveOverview")}
                   </button>
                 </>
               ) : (
@@ -287,7 +280,7 @@ export const ProjectOverview: React.FC = () => {
                   }}
                 >
                   <EditIcon size={13} />
-                  <span>Edit Markdown</span>
+                  <span>{t("overview.editMarkdown")}</span>
                 </button>
               )}
             </div>
@@ -301,12 +294,10 @@ export const ProjectOverview: React.FC = () => {
                   value={draftOverview}
                   onChange={(e) => setDraftOverview(e.target.value)}
                   onKeyDown={handleEditorKeyDown}
-                  placeholder="Write project architecture notes, milestones, and [[Category]] links here. Press Ctrl S to save to overview.md."
+                  placeholder={t("overview.notesPlaceholder")}
                   autoFocus
                 />
-                <p className="form-helper">
-                  Persists atomically to SQLite and overview.md inside your Local Vault. Shortcut: Ctrl S.
-                </p>
+                <p className="form-helper">{t("overview.notesHelper")}</p>
               </>
             ) : activeProject.overviewMarkdown.trim().length > 0 ? (
               <div className="entry-body-content">
@@ -319,8 +310,7 @@ export const ProjectOverview: React.FC = () => {
               </div>
             ) : (
               <div style={{ padding: "18px 4px", color: "var(--text-muted)", fontSize: "13px" }}>
-                No overview notes written yet. Click Edit Markdown to document goals, architecture,
-                and [[Category]] links stored in overview.md.
+                {t("overview.noNotesYet")}
               </div>
             )}
           </div>
@@ -328,21 +318,19 @@ export const ProjectOverview: React.FC = () => {
 
         <div className="surface-panel">
           <div className="surface-panel-header">
-            <h2 className="surface-panel-title">Recent Project Activity</h2>
+            <h2 className="surface-panel-title">{t("overview.recentActivity")}</h2>
             <span className="kanban-count-pill">{recentActivity.length}</span>
           </div>
 
           <div className="surface-panel-body" style={{ maxHeight: "440px", overflowY: "auto" }}>
             {recentActivity.length === 0 ? (
-              <p className="form-helper">
-                No entries or tasks recorded yet in this project. Post in a Category stream or add a task on the Project Plan.
-              </p>
+              <p className="form-helper">{t("overview.noActivityYet")}</p>
             ) : (
               recentActivity.map((item) => (
                 <button
                   key={`${item.kind}_${item.itemId}`}
                   type="button"
-                  className="drawer-card"
+                  className="drawer-card is-clickable"
                   onClick={() => {
                     if (item.kind === "kanban_task") {
                       setStageMode("kanban");
@@ -373,14 +361,14 @@ export const ProjectOverview: React.FC = () => {
                       {item.kind === "kanban_task" ? (
                         <>
                           <KanbanIcon size={12} />
-                          <span>Project Plan</span>
+                          <span>{t("sidebar.projectPlan")}</span>
                         </>
                       ) : (
-                        <span># {item.categoryName ?? "Channel"}</span>
+                        <span># {item.categoryName ?? ""}</span>
                       )}
                     </span>
                     <span className="tabular-nums" style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                      {formatTimestamp(item.createdAt)}
+                      {formatDateTime(item.createdAt)}
                     </span>
                   </div>
 

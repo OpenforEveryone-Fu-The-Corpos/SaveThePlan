@@ -9,23 +9,29 @@
 // ============================================================================
 
 import React from "react";
+import { useI18n } from "../../i18n";
 import { useProjectStore } from "../../stores/useProjectStore";
 import { useStreamStore } from "../../stores/useStreamStore";
 import { CloseIcon } from "../icons/LocalIcons";
 
 export const BacklinksDrawer: React.FC = () => {
+  const { t } = useI18n();
+
   const backlinks = useStreamStore((s) => s.backlinks);
   const closeSideDrawer = useStreamStore((s) => s.closeSideDrawer);
   const selectCategory = useProjectStore((s) => s.selectCategory);
 
   return (
-    <aside className="side-drawer" aria-label="Incoming Backlinks">
+    <aside
+      className="side-drawer"
+      aria-label={t("backlinks.title", { count: backlinks.length })}
+    >
       <div className="side-drawer-header">
-        <span>Backlinks ({backlinks.length})</span>
+        <span>{t("backlinks.title", { count: backlinks.length })}</span>
         <button
           type="button"
           className="icon-action-btn"
-          aria-label="Close Backlinks"
+          aria-label={t("common.close")}
           onClick={closeSideDrawer}
         >
           <CloseIcon size={15} />
@@ -34,16 +40,13 @@ export const BacklinksDrawer: React.FC = () => {
 
       <div className="side-drawer-body">
         {backlinks.length === 0 ? (
-          <p className="form-helper">
-            No incoming [[Category]] mentions yet. Mention this category from any
-            other channel to create an automatic backlink.
-          </p>
+          <p className="form-helper">{t("backlinks.empty")}</p>
         ) : (
           backlinks.map((link) => (
             <button
               key={link.id}
               type="button"
-              className="drawer-card"
+              className="drawer-card is-clickable"
               onClick={() => selectCategory(link.sourceCategoryId)}
             >
               <div
@@ -54,7 +57,9 @@ export const BacklinksDrawer: React.FC = () => {
                   marginBottom: "4px",
                 }}
               >
-                From # {link.sourceCategoryName ?? "Category"}
+                {t("backlinks.from", {
+                  name: link.sourceCategoryName ?? "",
+                })}
               </div>
               <div style={{ fontSize: "12.5px", color: "var(--text-secondary)" }}>
                 {link.sourceEntryExcerpt ?? ""}

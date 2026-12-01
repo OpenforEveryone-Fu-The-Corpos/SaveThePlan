@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useState } from "react";
+import { useI18n } from "../../i18n";
 import { extractErrorMessage, tauriClient } from "../../ipc/tauriClient";
 import { useBackupStore } from "../../stores/useBackupStore";
 import { useDeleteConfirmStore } from "../../stores/useDeleteConfirmStore";
@@ -26,6 +27,8 @@ import {
 } from "../icons/LocalIcons";
 
 export const BackupManagerModal: React.FC = () => {
+  const { t, formatDateTime } = useI18n();
+
   const isOpen = useBackupStore((s) => s.isBackupModalOpen);
   const targets = useBackupStore((s) => s.targets);
   const snapshotsByTarget = useBackupStore((s) => s.snapshotsByTarget);
@@ -84,7 +87,7 @@ export const BackupManagerModal: React.FC = () => {
 
   const handleBrowseBackupFolder = async () => {
     try {
-      const picked = await tauriClient.pickLocalFolder("Select Local Backup Target Folder");
+      const picked = await tauriClient.pickLocalFolder(t("backup.destFolder"));
       if (picked) {
         setTargetPath(picked);
       }
@@ -95,7 +98,7 @@ export const BackupManagerModal: React.FC = () => {
 
   const handleBrowseVaultRelocation = async () => {
     try {
-      const picked = await tauriClient.pickLocalFolder("Select Empty Folder for Local Vault Relocation");
+      const picked = await tauriClient.pickLocalFolder(t("backup.relocateBtn"));
       if (picked) {
         setRelocateCandidatePath(picked);
         setVaultNotice(null);
@@ -108,7 +111,7 @@ export const BackupManagerModal: React.FC = () => {
   const handleExecuteRelocation = async () => {
     const dest = relocateCandidatePath.trim();
     if (!dest) {
-      setLocalError("Choose a destination folder before relocating the Local Vault");
+      setLocalError(t("backup.relocateRequired"));
       return;
     }
     setRelocateBusy(true);
@@ -117,7 +120,7 @@ export const BackupManagerModal: React.FC = () => {
     try {
       await relocateVaultRoot(dest);
       setRelocateCandidatePath("");
-      setVaultNotice("Local Vault relocated and SQLite index handles switched cleanly");
+      setVaultNotice(t("backup.relocatedNotice"));
     } catch (err) {
       setLocalError(extractErrorMessage(err));
     } finally {
@@ -134,15 +137,15 @@ export const BackupManagerModal: React.FC = () => {
     const parsedMax = Number.parseInt(maxSnapshots, 10);
 
     if (!cleanLabel || !cleanPath) {
-      setLocalError("Provide both a target label and a local destination folder");
+      setLocalError(t("backup.errLabelPath"));
       return;
     }
     if (Number.isNaN(parsedInterval) || parsedInterval < 5 || parsedInterval > 10080) {
-      setLocalError("Backup interval must be between 5 and 10080 minutes");
+      setLocalError(t("backup.errInterval"));
       return;
     }
     if (Number.isNaN(parsedMax) || parsedMax < 1 || parsedMax > 500) {
-      setLocalError("Maximum retained snapshots must be between 1 and 500");
+      setLocalError(t("backup.errMaxSnapshots"));
       return;
     }
 
@@ -182,14 +185,9 @@ export const BackupManagerModal: React.FC = () => {
 
   const formatTime = (epochMs: number | null): string => {
     if (!epochMs) {
-      return "Never";
+      return t("common.never");
     }
-    return new Date(epochMs).toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    return formatDateTime(epochMs);
   };
 
   const formatBytes = (bytes: number): string => {
@@ -208,18 +206,18 @@ export const BackupManagerModal: React.FC = () => {
         className="modal-card is-xxl"
         role="dialog"
         aria-modal="true"
-        aria-label="Multi Path Local Backups"
+        aria-label={t("backup.title")}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <h2 className="modal-title">Multi Path Local Backups</h2>
-            <span className="badge-green-local">BLAKE3 VERIFIED</span>
+            <h2 className="modal-title">{t("backup.title")}</h2>
+            <span className="badge-green-local">{t("backup.verifiedBadge")}</span>
           </div>
           <button
             type="button"
             className="icon-action-btn"
-            aria-label="Close"
+            aria-label={t("common.close")}
             onClick={closeBackupModal}
           >
             <CloseIcon size={16} />
@@ -233,7 +231,9 @@ export const BackupManagerModal: React.FC = () => {
 
           <div className="surface-panel">
             <div className="surface-panel-header">
-              <span className="surface-panel-title">Active Local Vault Location</span>
+              <span className="surface-panel-title">
+                {t("backup.vaultLocation")}
+              </span>
               <button
                 type="button"
                 className="composer-mini-btn"
@@ -242,16 +242,18 @@ export const BackupManagerModal: React.FC = () => {
                 }}
               >
                 <FolderVaultIcon size={14} />
-                <span>Open Folder in Explorer</span>
+                <span>{t("backup.openExplorer")}</span>
               </button>
             </div>
 
             <div className="surface-panel-body">
               <div style={{ fontSize: "12.5px", fontFamily: "var(--font-mono)", color: "var(--text-primary)", wordBreak: "break-all" }}>
-                {vaultStatus?.activeVaultDir ?? "Initializing local vault..."}
+                {vaultStatus?.activeVaultDir ?? t("backup.initializingVault")}
               </div>
               <div className="form-helper">
-                Portable SQLite index: {vaultStatus?.sqliteIndexPath ?? ""}
+                {t("backup.sqliteIndex", {
+                  path: vaultStatus?.sqliteIndexPath ?? "",
+                })}
               </div>
 
               {vaultNotice && (
@@ -266,7 +268,7 @@ export const BackupManagerModal: React.FC = () => {
                   type="text"
                   className="form-input"
                   style={{ flex: 1, minWidth: "240px", height: "34px" }}
-                  placeholder="Select an empty local folder on any drive to relocate your Vault..."
+                  placeholder={t("backup.relocatePlaceholder")}
                   value={relocateCandidatePath}
                   onChange={(e) => setRelocateCandidatePath(e.target.value)}
                 />
@@ -278,7 +280,7 @@ export const BackupManagerModal: React.FC = () => {
                     void handleBrowseVaultRelocation();
                   }}
                 >
-                  Browse Folder
+                  {t("backup.browseFolder")}
                 </button>
                 <button
                   type="button"
@@ -289,7 +291,7 @@ export const BackupManagerModal: React.FC = () => {
                     void handleExecuteRelocation();
                   }}
                 >
-                  Relocate Local Vault
+                  {t("backup.relocateBtn")}
                 </button>
               </div>
             </div>
@@ -297,10 +299,10 @@ export const BackupManagerModal: React.FC = () => {
 
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "10px" }}>
             <div>
-              <h3 style={{ fontSize: "14px", fontWeight: 700 }}>Configured Backup Target Drives and Folders</h3>
-              <p className="form-helper">
-                Incremental online SQLite snapshots with post write BLAKE3 verification and automatic retention pruning.
-              </p>
+              <h3 style={{ fontSize: "14px", fontWeight: 700 }}>
+                {t("backup.targetsHeading")}
+              </h3>
+              <p className="form-helper">{t("backup.targetsDesc")}</p>
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -313,7 +315,11 @@ export const BackupManagerModal: React.FC = () => {
                 }}
               >
                 <RefreshIcon size={14} />
-                <span>{isRunningBackup ? "Running Snapshots..." : "Backup All Now"}</span>
+                <span>
+                  {isRunningBackup
+                    ? t("backup.runningSnapshots")
+                    : t("backup.backupAllNow")}
+                </span>
               </button>
 
               <button
@@ -322,7 +328,7 @@ export const BackupManagerModal: React.FC = () => {
                 onClick={openNewTargetForm}
               >
                 <PlusIcon size={15} />
-                <span>Add Backup Target</span>
+                <span>{t("backup.addTarget")}</span>
               </button>
             </div>
           </div>
@@ -331,24 +337,24 @@ export const BackupManagerModal: React.FC = () => {
             <form className="surface-panel" onSubmit={handleSubmitTargetForm}>
               <div className="surface-panel-header">
                 <span className="surface-panel-title">
-                  {editingTarget ? "Edit Backup Target" : "New Local Backup Target"}
+                  {editingTarget ? t("backup.editTarget") : t("backup.newTarget")}
                 </span>
               </div>
               <div className="surface-panel-body">
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1.6fr", gap: "12px" }}>
                   <div className="form-field">
-                    <label className="form-label">Target Label</label>
+                    <label className="form-label">{t("backup.targetLabel")}</label>
                     <input
                       type="text"
                       className="form-input"
-                      placeholder="External USB SSD or Drive D"
+                      placeholder={t("backup.targetLabelPlaceholder")}
                       value={label}
                       onChange={(e) => setLabel(e.target.value)}
                     />
                   </div>
 
                   <div className="form-field">
-                    <label className="form-label">Destination Folder</label>
+                    <label className="form-label">{t("backup.destFolder")}</label>
                     <div style={{ display: "flex", gap: "8px" }}>
                       <input
                         type="text"
@@ -365,7 +371,7 @@ export const BackupManagerModal: React.FC = () => {
                           void handleBrowseBackupFolder();
                         }}
                       >
-                        Choose
+                        {t("common.choose")}
                       </button>
                     </div>
                   </div>
@@ -373,7 +379,7 @@ export const BackupManagerModal: React.FC = () => {
 
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                   <div className="form-field">
-                    <label className="form-label">Automatic Interval (minutes, 5 to 10080)</label>
+                    <label className="form-label">{t("backup.intervalLabel")}</label>
                     <input
                       type="number"
                       min={5}
@@ -385,7 +391,9 @@ export const BackupManagerModal: React.FC = () => {
                   </div>
 
                   <div className="form-field">
-                    <label className="form-label">Max Snapshots Retained (1 to 500)</label>
+                    <label className="form-label">
+                      {t("backup.maxSnapshotsLabel")}
+                    </label>
                     <input
                       type="number"
                       min={1}
@@ -406,10 +414,12 @@ export const BackupManagerModal: React.FC = () => {
                       setEditingTarget(null);
                     }}
                   >
-                    Cancel
+                    {t("common.cancel")}
                   </button>
                   <button type="submit" className="btn-primary-gold">
-                    {editingTarget ? "Save Target" : "Create Backup Target"}
+                    {editingTarget
+                      ? t("backup.saveTarget")
+                      : t("backup.createTarget")}
                   </button>
                 </div>
               </div>
@@ -420,11 +430,9 @@ export const BackupManagerModal: React.FC = () => {
             <div className="surface-panel">
               <div className="surface-panel-body" style={{ textAlign: "center", padding: "28px 16px" }}>
                 <div style={{ fontWeight: 700, fontSize: "14px", color: "var(--text-primary)" }}>
-                  No local backup targets configured yet
+                  {t("backup.noTargetsTitle")}
                 </div>
-                <p className="form-helper">
-                  Add folders across secondary internal drives, USB drives, or local NAS mounts for redundant BLAKE3 verified vault snapshots.
-                </p>
+                <p className="form-helper">{t("backup.noTargetsDesc")}</p>
               </div>
             </div>
           ) : (
@@ -450,7 +458,7 @@ export const BackupManagerModal: React.FC = () => {
                             type="button"
                             role="switch"
                             aria-checked={target.isEnabled}
-                            aria-label={`Toggle ${target.label}`}
+                            aria-label={target.label}
                             className={`fluent-switch ${target.isEnabled ? "is-on" : ""}`}
                             onClick={() => {
                               void updateTarget({
@@ -509,7 +517,7 @@ export const BackupManagerModal: React.FC = () => {
                             }}
                           >
                             <PlayIcon size={12} />
-                            <span>Backup Now</span>
+                            <span>{t("backup.backupNow")}</span>
                           </button>
 
                           <button
@@ -517,13 +525,17 @@ export const BackupManagerModal: React.FC = () => {
                             className="composer-mini-btn"
                             onClick={() => toggleSnapshotsDrawer(target.id)}
                           >
-                            <span>{isExpanded ? "Hide History" : "Snapshots"}</span>
+                            <span>
+                              {isExpanded
+                                ? t("backup.hideHistory")
+                                : t("backup.snapshots")}
+                            </span>
                           </button>
 
                           <button
                             type="button"
                             className="icon-action-btn"
-                            title="Edit Backup Target"
+                            title={t("backup.editTarget")}
                             onClick={() => openEditTargetForm(target)}
                           >
                             <EditIcon size={14} />
@@ -532,14 +544,13 @@ export const BackupManagerModal: React.FC = () => {
                           <button
                             type="button"
                             className="icon-action-btn is-danger"
-                            title="Remove Backup Target"
+                            title={t("deleteConfirm.backupTitle")}
                             onClick={() => {
                               requestDeleteConfirm({
-                                title: "Remove Backup Target?",
+                                title: t("deleteConfirm.backupTitle"),
                                 targetName: `${target.label} (${target.targetPath})`,
-                                description:
-                                  "Removes this backup target from scheduled snapshots in SaveThePlan. Existing verified snapshots already stored in that folder remain untouched on disk.",
-                                confirmLabel: "Remove Target",
+                                description: t("deleteConfirm.backupDesc"),
+                                confirmLabel: t("deleteConfirm.backupConfirm"),
                                 severity: "standard",
                                 onConfirm: () =>
                                   deleteTarget(target.id).catch((err) =>
@@ -563,11 +574,19 @@ export const BackupManagerModal: React.FC = () => {
                           color: "var(--text-muted)",
                         }}
                       >
-                        <span>Every {target.intervalMinutes} min</span>
+                        <span>
+                          {t("backup.everyMin", { min: target.intervalMinutes })}
+                        </span>
                         <span>·</span>
-                        <span>Retains {target.maxSnapshots} snapshots</span>
+                        <span>
+                          {t("backup.retains", { count: target.maxSnapshots })}
+                        </span>
                         <span>·</span>
-                        <span>Last verified: {formatTime(target.lastVerifiedAt)}</span>
+                        <span>
+                          {t("backup.lastVerified", {
+                            time: formatTime(target.lastVerifiedAt),
+                          })}
+                        </span>
                       </div>
 
                       {target.lastError && (
@@ -586,11 +605,11 @@ export const BackupManagerModal: React.FC = () => {
                           }}
                         >
                           <div style={{ fontSize: "12px", fontWeight: 700, color: "var(--text-secondary)" }}>
-                            Verified Snapshot History
+                            {t("backup.snapshotHistory")}
                           </div>
                           {snapshots.length === 0 ? (
                             <div className="form-helper">
-                              No snapshots recorded yet for this target. Click Backup Now to create the first verified snapshot.
+                              {t("backup.noSnapshots")}
                             </div>
                           ) : (
                             snapshots.map((snap) => (
@@ -623,7 +642,10 @@ export const BackupManagerModal: React.FC = () => {
 
                                 <div style={{ display: "flex", alignItems: "center", gap: "10px", color: "var(--text-muted)" }}>
                                   <span>
-                                    {snap.filesCopiedCount} copied / {snap.filesReusedCount} reused
+                                    {t("backup.copiedReused", {
+                                      copied: snap.filesCopiedCount,
+                                      reused: snap.filesReusedCount,
+                                    })}
                                   </span>
                                   <span>·</span>
                                   <span>{formatBytes(snap.totalBytes)}</span>
@@ -649,7 +671,7 @@ export const BackupManagerModal: React.FC = () => {
 
         <div className="modal-footer">
           <button type="button" className="btn-secondary" onClick={closeBackupModal}>
-            Close
+            {t("common.close")}
           </button>
         </div>
       </div>

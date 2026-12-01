@@ -12,8 +12,6 @@
 
 export type UiDensity = "compact" | "normal" | "spacious";
 
-export type SidebarWidth = "narrow" | "normal" | "wide";
-
 export type CornerStyle = "sharp" | "soft" | "round";
 
 export type GradientMode = "flat" | "subtle" | "rich";
@@ -43,11 +41,14 @@ export interface ThemeSettings {
   useCustomAccent: boolean;
   customAccentHex: string;
   uiDensity: UiDensity;
-  sidebarWidth: SidebarWidth;
+  sidebarWidthPx: number;
   cornerStyle: CornerStyle;
   gradientMode: GradientMode;
   fontSizePx: number;
   categoryColorThemeEnabled: boolean;
+  serverThemesEnabled: boolean;
+  showChannelEntryCounts: boolean;
+  language: string;
   updatedAt: number;
 }
 
@@ -56,11 +57,14 @@ export interface UpdateThemeSettingsInput {
   useCustomAccent: boolean;
   customAccentHex: string;
   uiDensity: UiDensity;
-  sidebarWidth: SidebarWidth;
+  sidebarWidthPx: number;
   cornerStyle: CornerStyle;
   gradientMode: GradientMode;
   fontSizePx: number;
   categoryColorThemeEnabled: boolean;
+  serverThemesEnabled: boolean;
+  showChannelEntryCounts: boolean;
+  language: string;
 }
 
 export interface ThemeStudioBundle {

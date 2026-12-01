@@ -9,10 +9,13 @@
 // ============================================================================
 
 import React, { useEffect, useState } from "react";
+import { useI18n } from "../../i18n";
 import { useDeleteConfirmStore } from "../../stores/useDeleteConfirmStore";
 import { AlertTriangleIcon, CloseIcon, TrashIcon } from "../icons/LocalIcons";
 
 export const ConfirmDeleteModal: React.FC = () => {
+  const { t } = useI18n();
+
   const pendingRequest = useDeleteConfirmStore((s) => s.pendingRequest);
   const isExecuting = useDeleteConfirmStore((s) => s.isExecuting);
   const cancelDeleteConfirm = useDeleteConfirmStore((s) => s.cancelDeleteConfirm);
@@ -57,7 +60,7 @@ export const ConfirmDeleteModal: React.FC = () => {
           <button
             type="button"
             className="icon-action-btn"
-            aria-label="Cancel deletion"
+            aria-label={t("common.cancel")}
             disabled={isExecuting}
             onClick={cancelDeleteConfirm}
           >
@@ -67,7 +70,9 @@ export const ConfirmDeleteModal: React.FC = () => {
 
         <div className="modal-body" style={{ gap: "12px" }}>
           <div className="delete-target-callout">
-            <span className="delete-target-label">Target</span>
+            <span className="delete-target-label">
+              {t("deleteConfirm.target")}
+            </span>
             <span className="delete-target-name">{pendingRequest.targetName}</span>
           </div>
 
@@ -88,9 +93,7 @@ export const ConfirmDeleteModal: React.FC = () => {
               disabled={isExecuting}
               onChange={(e) => setMuteSessionChecked(e.target.checked)}
             />
-            <span>
-              Do not ask again for this session (re-enables on next app start)
-            </span>
+            <span>{t("deleteConfirm.muteSession")}</span>
           </label>
         </div>
 
@@ -101,7 +104,7 @@ export const ConfirmDeleteModal: React.FC = () => {
             disabled={isExecuting}
             onClick={cancelDeleteConfirm}
           >
-            Cancel
+            {t("common.cancel")}
           </button>
 
           <button
@@ -116,8 +119,8 @@ export const ConfirmDeleteModal: React.FC = () => {
             <TrashIcon size={13} />
             <span>
               {isExecuting
-                ? "Deleting..."
-                : pendingRequest.confirmLabel ?? "Delete Permanently"}
+                ? t("common.deleting")
+                : pendingRequest.confirmLabel ?? t("deleteConfirm.defaultConfirm")}
             </span>
           </button>
         </div>

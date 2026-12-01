@@ -47,8 +47,8 @@
   --grad-accent: linear-gradient(135deg, #F3C650 0%, #E5B842 52%, #D1A432 100%);
   --card-top-highlight: rgba(255, 255, 255, 0.04);
 
-  /* Compact navigation sidebar width */
-  --sidebar-width: 228px;
+  /* Resizable navigation sidebar width */
+  --sidebar-width: 256px;
 
   /* Corner style (Sharp 0px default, Soft 6px, Round 12px) */
   --radius-sm: 0px;
@@ -89,18 +89,6 @@
   --density-card-pad: 13px 16px;
   --density-stream-gap: 10px;
   --density-header-h: 46px;
-}
-
-:root[data-sidebar-width="narrow"] {
-  --sidebar-width: 192px;
-}
-
-:root[data-sidebar-width="normal"] {
-  --sidebar-width: 228px;
-}
-
-:root[data-sidebar-width="wide"] {
-  --sidebar-width: 276px;
 }
 
 :root[data-corners="sharp"] {

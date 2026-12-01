@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React from "react";
+import { useI18n } from "../../i18n";
 import { CloseIcon } from "../icons/LocalIcons";
 
 /* Dismissible error banner for backend refusals, for example a delete blocked by a file in use */
@@ -23,25 +24,29 @@ export const DismissibleError: React.FC<DismissibleErrorProps> = ({
   message,
   onDismiss,
   style,
-}) => (
-  <div
-    className="form-error dismissible-error"
-    role="alert"
-    style={style}
-    onClick={(e) => e.stopPropagation()}
-    onContextMenu={(e) => {
-      e.preventDefault();
-      e.stopPropagation();
-    }}
-  >
-    <span>{message}</span>
-    <button
-      type="button"
-      className="icon-action-btn"
-      aria-label="Dismiss error"
-      onClick={onDismiss}
+}) => {
+  const { t } = useI18n();
+
+  return (
+    <div
+      className="form-error dismissible-error"
+      role="alert"
+      style={style}
+      onClick={(e) => e.stopPropagation()}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
     >
-      <CloseIcon size={13} />
-    </button>
-  </div>
-);
+      <span>{message}</span>
+      <button
+        type="button"
+        className="icon-action-btn"
+        aria-label={t("common.dismissError")}
+        onClick={onDismiss}
+      >
+        <CloseIcon size={13} />
+      </button>
+    </div>
+  );
+};

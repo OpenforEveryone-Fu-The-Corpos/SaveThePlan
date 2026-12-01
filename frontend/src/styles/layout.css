@@ -54,9 +54,9 @@
 }
 
 .topbar-title {
-  font-size: 11px;
+  font-size: 12.5px;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.02em;
   color: var(--text-primary);
 }
 
@@ -262,6 +262,34 @@
   border-color: var(--accent);
 }
 
+.rail-all-projects-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  background: var(--grad-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+
+.rail-all-projects-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.rail-divider {
+  width: 24px;
+  height: 1px;
+  background-color: var(--border-subtle);
+  margin: 2px 0;
+  flex-shrink: 0;
+}
+
 .rail-bottom-tools {
   display: flex;
   flex-direction: column;
@@ -290,8 +318,9 @@
   color: var(--accent);
 }
 
-/* Compact Project Sidebar */
+/* Resizable, Spacious Project Sidebar */
 .project-sidebar {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: var(--sidebar-width);
@@ -302,20 +331,39 @@
   user-select: none;
 }
 
+.sidebar-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 16;
+  transition: background-color 120ms ease;
+}
+
+.sidebar-resize-handle:hover,
+.sidebar-resize-handle.is-resizing {
+  background-color: var(--accent);
+  opacity: 0.6;
+}
+
 .sidebar-project-header {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 40px;
-  padding: 0 10px 0 12px;
+  gap: 8px;
+  min-height: 56px;
+  padding: 10px 12px 10px 14px;
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
 
 .sidebar-project-name {
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.25;
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -323,34 +371,38 @@
 }
 
 .sidebar-project-subtitle {
-  font-size: 10.5px;
+  font-size: 11px;
+  margin-top: 2px;
   color: var(--text-muted);
 }
 
 .sidebar-nav-cards {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 6px 8px 4px;
+  gap: 6px;
+  padding: 10px 10px 8px;
 }
 
 .sidebar-nav-card {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  padding: var(--density-item-py) var(--density-item-px);
-  border-radius: var(--radius-sm);
+  gap: 9px;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--grad-card);
   color: var(--text-secondary);
-  font-weight: 600;
-  font-size: 12.5px;
+  font-weight: 700;
+  font-size: 13.5px;
   text-align: left;
-  border: 1px solid transparent;
-  transition: background-color 100ms ease, color 100ms ease;
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 1px 0 var(--card-top-highlight);
+  transition: background-color 110ms ease, color 110ms ease, border-color 110ms ease;
 }
 
 .sidebar-nav-card:hover {
   background-color: var(--bg-elevated);
+  border-color: var(--text-muted);
   color: var(--text-primary);
 }
 
@@ -360,12 +412,26 @@
   border-color: var(--accent-border);
 }
 
+.sidebar-nav-ext-btn {
+  width: 34px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--grad-card);
+  flex-shrink: 0;
+}
+
+.sidebar-nav-ext-btn:hover {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
 .sidebar-section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px 4px 12px;
-  font-size: 10.5px;
+  padding: 10px 12px 5px 14px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--text-muted);
@@ -374,16 +440,16 @@
 .sidebar-categories-list {
   flex: 1;
   overflow-y: auto;
-  padding: 2px 8px 8px;
+  padding: 3px 10px 10px;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .sidebar-root-dropzone {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-height: 6px;
 }
 
@@ -397,14 +463,43 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 27px;
-  padding: var(--density-item-py) var(--density-item-px);
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
   transition: background-color 100ms ease, color 100ms ease, border-color 100ms ease, box-shadow 100ms ease;
+}
+
+.sidebar-category-row.is-archived {
+  opacity: 0.72;
+}
+
+.sidebar-category-row.is-archived:hover,
+.sidebar-category-row.is-archived.is-active {
+  opacity: 1;
+}
+
+.sidebar-channel-trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sidebar-channel-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  padding: 0 2px;
+}
+
+.sidebar-category-row:hover .sidebar-channel-count {
+  display: none;
 }
 
 .sidebar-category-row:hover {
@@ -468,16 +563,49 @@
 }
 
 .sidebar-row-hover-tools {
-  display: inline-flex;
+  display: none;
   align-items: center;
   gap: 2px;
-  opacity: 0;
-  transition: opacity 100ms ease;
 }
 
 .sidebar-category-row:hover .sidebar-row-hover-tools,
 .sidebar-group-header:hover .sidebar-row-hover-tools {
-  opacity: 1;
+  display: inline-flex;
+}
+
+.sidebar-archived-section {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sidebar-archived-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-align: left;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.sidebar-archived-toggle:hover {
+  background-color: var(--bg-elevated);
+  color: var(--text-secondary);
+}
+
+.sidebar-archived-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 2px;
 }
 
 .sidebar-category-symbol {

@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useState } from "react";
+import { useI18n } from "../../i18n";
 import { extractErrorMessage, tauriClient } from "../../ipc/tauriClient";
 import { useDeleteConfirmStore } from "../../stores/useDeleteConfirmStore";
 import { useSecurityStore } from "../../stores/useSecurityStore";
@@ -30,6 +31,8 @@ import {
 const MIN_PASSWORD_CHARS = 8;
 
 export const SecurityCenterModal: React.FC = () => {
+  const { t, formatDateTime } = useI18n();
+
   const isOpen = useSecurityStore((s) => s.isSecurityModalOpen);
   const securitySettings = useSecurityStore((s) => s.securitySettings);
   const sentinelNodes = useSecurityStore((s) => s.sentinelNodes);
@@ -75,15 +78,15 @@ export const SecurityCenterModal: React.FC = () => {
     setPwdStatusNotice(null);
 
     if (Array.from(newPwd).length < MIN_PASSWORD_CHARS) {
-      setLocalError(`New password must be at least ${MIN_PASSWORD_CHARS} characters long`);
+      setLocalError(t("security.errMinChars", { count: MIN_PASSWORD_CHARS }));
       return;
     }
     if (newPwd !== confirmPwd) {
-      setLocalError("New password and confirmation do not match");
+      setLocalError(t("security.errMismatch"));
       return;
     }
     if (isPasswordEnabled && !currentPwd) {
-      setLocalError("Enter your current password to update it");
+      setLocalError(t("security.errNeedCurrentUpdate"));
       return;
     }
 
@@ -95,8 +98,8 @@ export const SecurityCenterModal: React.FC = () => {
       setConfirmPwd("");
       setPwdStatusNotice(
         isPasswordEnabled
-          ? "Workspace password updated with fresh Argon2id salt"
-          : "Workspace password lock enabled",
+          ? t("security.noticeUpdated")
+          : t("security.noticeEnabled"),
       );
     } catch (err) {
       setLocalError(extractErrorMessage(err));
@@ -109,7 +112,7 @@ export const SecurityCenterModal: React.FC = () => {
     setLocalError(null);
     setPwdStatusNotice(null);
     if (!currentPwd) {
-      setLocalError("Enter your current password to remove the lock");
+      setLocalError(t("security.errNeedCurrentRemove"));
       return;
     }
 
@@ -119,7 +122,7 @@ export const SecurityCenterModal: React.FC = () => {
       setCurrentPwd("");
       setNewPwd("");
       setConfirmPwd("");
-      setPwdStatusNotice("Workspace password lock removed");
+      setPwdStatusNotice(t("security.noticeRemoved"));
     } catch (err) {
       setLocalError(extractErrorMessage(err));
     } finally {
@@ -180,7 +183,7 @@ export const SecurityCenterModal: React.FC = () => {
   const handleBrowseNodeFolder = async () => {
     try {
       const chosen = await tauriClient.pickLocalFolder(
-        "Select an Empty Folder for the Decoy AI Agent Workspace",
+        t("security.decoyFolder"),
       );
       if (chosen) {
         setNodePath(chosen);
@@ -199,7 +202,7 @@ export const SecurityCenterModal: React.FC = () => {
     const cleanPath = nodePath.trim();
 
     if (!cleanLabel || !cleanPath) {
-      setLocalError("Enter a label and choose an empty folder for the decoy workspace");
+      setLocalError(t("security.errDecoyRequired"));
       return;
     }
 
@@ -215,32 +218,24 @@ export const SecurityCenterModal: React.FC = () => {
     }
   };
 
-  const formatTime = (epochMs: number): string =>
-    new Date(epochMs).toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-
   return (
     <div className="modal-backdrop" onClick={closeSecurityModal}>
       <div
         className="modal-card is-xl"
         role="dialog"
         aria-modal="true"
-        aria-label="Workspace Lock and Privacy"
+        aria-label={t("security.title")}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <ShieldLockIcon size={18} />
-            <h2 className="modal-title">Workspace Lock and Privacy</h2>
+            <h2 className="modal-title">{t("security.title")}</h2>
           </div>
           <button
             type="button"
             className="icon-action-btn"
-            aria-label="Close"
+            aria-label={t("common.close")}
             onClick={closeSecurityModal}
           >
             <CloseIcon size={16} />
@@ -258,7 +253,7 @@ export const SecurityCenterModal: React.FC = () => {
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <LockClosedIcon size={15} />
                 <span className="surface-panel-title">
-                  App Password Lock (hides the app, no disk encryption)
+                  {t("security.pwdTitle")}
                 </span>
               </div>
 
@@ -272,7 +267,7 @@ export const SecurityCenterModal: React.FC = () => {
                     }}
                   >
                     <LockClosedIcon size={12} />
-                    <span>Lock Now</span>
+                    <span>{t("topbar.lockNow")}</span>
                   </button>
                 )}
 
@@ -288,22 +283,21 @@ export const SecurityCenterModal: React.FC = () => {
                         }
                   }
                 >
-                  {isPasswordEnabled ? "PASSWORD LOCK ACTIVE" : "OPTIONAL"}
+                  {isPasswordEnabled
+                    ? t("security.pwdActiveBadge")
+                    : t("security.optionalBadge")}
                 </span>
               </div>
             </div>
 
             <div className="surface-panel-body" style={{ gap: "12px" }}>
               <p className="form-helper" style={{ lineHeight: 1.5 }}>
-                Requires your password on startup and whenever you trigger Lock Now. Only a
-                salted Argon2id hash of the password is stored, and repeated wrong attempts are
-                slowed down with a growing wait.
+                {t("security.pwdDesc")}
               </p>
 
               <div className="form-warning" role="note">
-                <strong>Not encryption.</strong> This lock only hides your workspace inside
-                SaveThePlan. Notes, attachments, the database and backups stay unencrypted on
-                disk. Use BitLocker or EFS to encrypt them.
+                <strong>{t("security.notEncryptionTitle")}</strong>{" "}
+                {t("security.notEncryptionBody")}
               </div>
 
               {pwdStatusNotice && (
@@ -337,11 +331,13 @@ export const SecurityCenterModal: React.FC = () => {
                 >
                   {isPasswordEnabled && (
                     <div className="form-field">
-                      <label className="form-label">Current Password</label>
+                      <label className="form-label">
+                        {t("security.currentPwd")}
+                      </label>
                       <input
                         type="password"
                         className="form-input"
-                        placeholder="Current password"
+                        placeholder={t("security.currentPwd")}
                         value={currentPwd}
                         onChange={(e) => setCurrentPwd(e.target.value)}
                       />
@@ -350,23 +346,29 @@ export const SecurityCenterModal: React.FC = () => {
 
                   <div className="form-field">
                     <label className="form-label">
-                      {isPasswordEnabled ? "New Password" : "Set Password"}
+                      {isPasswordEnabled
+                        ? t("security.newPwd")
+                        : t("security.setPwd")}
                     </label>
                     <input
                       type="password"
                       className="form-input"
-                      placeholder={`Minimum ${MIN_PASSWORD_CHARS} characters`}
+                      placeholder={t("security.minCharsPlaceholder", {
+                        count: MIN_PASSWORD_CHARS,
+                      })}
                       value={newPwd}
                       onChange={(e) => setNewPwd(e.target.value)}
                     />
                   </div>
 
                   <div className="form-field">
-                    <label className="form-label">Confirm Password</label>
+                    <label className="form-label">
+                      {t("security.confirmPwd")}
+                    </label>
                     <input
                       type="password"
                       className="form-input"
-                      placeholder="Repeat password"
+                      placeholder={t("security.repeatPwdPlaceholder")}
                       value={confirmPwd}
                       onChange={(e) => setConfirmPwd(e.target.value)}
                     />
@@ -390,7 +392,7 @@ export const SecurityCenterModal: React.FC = () => {
                         void handleRemovePassword();
                       }}
                     >
-                      Remove Password
+                      {t("security.removePwd")}
                     </button>
                   )}
 
@@ -399,7 +401,9 @@ export const SecurityCenterModal: React.FC = () => {
                     className="btn-primary-gold"
                     disabled={busyAction}
                   >
-                    {isPasswordEnabled ? "Change Password" : "Enable Password Lock"}
+                    {isPasswordEnabled
+                      ? t("security.changePwd")
+                      : t("security.enablePwdLock")}
                   </button>
                 </div>
               </form>
@@ -412,7 +416,7 @@ export const SecurityCenterModal: React.FC = () => {
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <EyeOffShieldIcon size={16} />
                 <span className="surface-panel-title">
-                  Window Capture Protection (All Open Windows)
+                  {t("security.captureTitle")}
                 </span>
               </div>
 
@@ -428,7 +432,9 @@ export const SecurityCenterModal: React.FC = () => {
                       }
                 }
               >
-                {isLiveProtected ? "LIVE OS SHIELD ACTIVE" : "STANDARD VISIBILITY"}
+                {isLiveProtected
+                  ? t("security.shieldActive")
+                  : t("security.shieldOff")}
               </span>
             </div>
 
@@ -442,16 +448,14 @@ export const SecurityCenterModal: React.FC = () => {
                 }}
               >
                 <p style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: 1.5 }}>
-                  Applies native Windows compositor exclusion via SetWindowDisplayAffinity across
-                  both the main workspace window and any open Project Plan window so screen
-                  recorders and capture hooks only receive a black frame.
+                  {t("security.captureDesc")}
                 </p>
 
                 <button
                   type="button"
                   role="switch"
                   aria-checked={isShieldEnabled}
-                  aria-label="Toggle Window Capture Protection"
+                  aria-label={t("security.captureTitle")}
                   className={`fluent-switch ${isShieldEnabled ? "is-on" : ""}`}
                   onClick={() => {
                     void toggleScreenProtection(!isShieldEnabled);
@@ -469,7 +473,7 @@ export const SecurityCenterModal: React.FC = () => {
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <FolderVaultIcon size={16} />
                 <span className="surface-panel-title">
-                  Ambient Workspace Seed (synthetic decoy data)
+                  {t("security.seedTitle")}
                 </span>
               </div>
 
@@ -485,16 +489,15 @@ export const SecurityCenterModal: React.FC = () => {
                       }
                 }
               >
-                {isAmbientSeedActive ? "DECOY DATA PRESENT" : "NO DECOY DATA"}
+                {isAmbientSeedActive
+                  ? t("security.seedActive")
+                  : t("security.seedOff")}
               </span>
             </div>
 
             <div className="surface-panel-body" style={{ gap: "12px" }}>
               <p className="form-helper" style={{ lineHeight: 1.5 }}>
-                Creates two fictional, archived demo projects with made-up notes and completed
-                Project Plan tasks, plus synthetic index-maintenance log files in the app's
-                cache folder. None of it reflects real activity. Clear Seeded Archive removes
-                exactly these projects and files.
+                {t("security.seedDesc")}
               </p>
 
               {(lastSeedSummary || securitySettings?.lastAmbientSeedAt) && (
@@ -509,20 +512,20 @@ export const SecurityCenterModal: React.FC = () => {
                   }}
                 >
                   {lastSeedSummary && (
-                    <>
-                      <span>{lastSeedSummary.projectsSeeded} fictional projects</span>
-                      <span>·</span>
-                      <span>{lastSeedSummary.entriesSeeded} made-up notes</span>
-                      <span>·</span>
-                      <span>{lastSeedSummary.tasksSeeded} completed demo tasks</span>
-                      <span>·</span>
-                      <span>{lastSeedSummary.footprintFilesWritten} synthetic cache files</span>
-                      <span>·</span>
-                    </>
+                    <span>
+                      {t("security.seedSummary", {
+                        projects: lastSeedSummary.projectsSeeded,
+                        entries: lastSeedSummary.entriesSeeded,
+                        tasks: lastSeedSummary.tasksSeeded,
+                        files: lastSeedSummary.footprintFilesWritten,
+                      })}
+                    </span>
                   )}
                   {securitySettings?.lastAmbientSeedAt && (
                     <span>
-                      Generated: {formatTime(securitySettings.lastAmbientSeedAt)}
+                      {t("security.generatedAt", {
+                        time: formatDateTime(securitySettings.lastAmbientSeedAt),
+                      })}
                     </span>
                   )}
                 </div>
@@ -540,8 +543,8 @@ export const SecurityCenterModal: React.FC = () => {
                   <RefreshIcon size={14} />
                   <span>
                     {isAmbientSeedActive
-                      ? "Refresh Decoy Data"
-                      : "Create Decoy Demo Projects"}
+                      ? t("security.refreshDecoy")
+                      : t("security.createDecoy")}
                   </span>
                 </button>
 
@@ -552,18 +555,17 @@ export const SecurityCenterModal: React.FC = () => {
                     disabled={busyAction}
                     onClick={() => {
                       requestDeleteConfirm({
-                        title: "Clear Seeded Decoy Archive?",
-                        targetName: "Ambient Workspace Seed",
-                        description:
-                          "Deletes the synthetic decoy demo projects and fake cache log files generated by SaveThePlan. Your real projects remain untouched.",
-                        confirmLabel: "Clear Decoy Data",
+                        title: t("deleteConfirm.decoyArchiveTitle"),
+                        targetName: t("security.seedTitle"),
+                        description: t("deleteConfirm.decoyArchiveDesc"),
+                        confirmLabel: t("deleteConfirm.decoyArchiveConfirm"),
                         severity: "standard",
                         onConfirm: () => handleClearAmbientSeed(),
                       });
                     }}
                   >
                     <TrashIcon size={13} />
-                    <span>Clear Seeded Archive</span>
+                    <span>{t("security.clearDecoy")}</span>
                   </button>
                 )}
               </div>
@@ -582,7 +584,7 @@ export const SecurityCenterModal: React.FC = () => {
                   )}
                   <CpuNodeIcon size={13} />
                   <span>
-                    Decoy AI Agent Workspaces ({sentinelNodes.length})
+                    {t("security.decoyNodesBtn", { count: sentinelNodes.length })}
                   </span>
                 </button>
 
@@ -596,11 +598,7 @@ export const SecurityCenterModal: React.FC = () => {
                     }}
                   >
                     <p className="form-helper" style={{ lineHeight: 1.5 }}>
-                      Writes a fake autonomous AI agent workspace into an empty folder you
-                      choose: a lock file with a random fake process ID, a config naming a named
-                      pipe that is never created, synthetic SQLite stores, and fabricated log
-                      lines. No agent, process, pipe, or model runs. Removing a decoy workspace
-                      deletes only the files SaveThePlan generated.
+                      {t("security.decoyNodesDesc")}
                     </p>
 
                     {nodeNotice && (
@@ -639,12 +637,14 @@ export const SecurityCenterModal: React.FC = () => {
                         }}
                       >
                         <div className="form-field">
-                          <label className="form-label">Decoy Workspace Label</label>
+                          <label className="form-label">
+                            {t("security.decoyLabel")}
+                          </label>
                           <input
                             type="text"
                             className="form-input"
-                            placeholder="Decoy agent workspace"
-                            aria-label="Decoy workspace label"
+                            placeholder={t("security.decoyLabel")}
+                            aria-label={t("security.decoyLabel")}
                             value={nodeLabel}
                             onChange={(e) => setNodeLabel(e.target.value)}
                           />
@@ -652,7 +652,7 @@ export const SecurityCenterModal: React.FC = () => {
 
                         <div className="form-field">
                           <label className="form-label">
-                            Empty Folder for the Fake Files
+                            {t("security.decoyFolder")}
                           </label>
                           <div style={{ display: "flex", gap: "8px" }}>
                             <input
@@ -660,7 +660,7 @@ export const SecurityCenterModal: React.FC = () => {
                               className="form-input"
                               style={{ flex: 1 }}
                               placeholder="C:\Users\Public\DecoyAgentWorkspace"
-                              aria-label="Empty folder for the decoy workspace files"
+                              aria-label={t("security.decoyFolder")}
                               value={nodePath}
                               onChange={(e) => setNodePath(e.target.value)}
                             />
@@ -671,7 +671,7 @@ export const SecurityCenterModal: React.FC = () => {
                                 void handleBrowseNodeFolder();
                               }}
                             >
-                              Browse
+                              {t("common.browse")}
                             </button>
                           </div>
                         </div>
@@ -684,7 +684,7 @@ export const SecurityCenterModal: React.FC = () => {
                           disabled={busyAction}
                         >
                           <PlusIcon size={14} />
-                          <span>Create Decoy Workspace</span>
+                          <span>{t("security.createDecoyNode")}</span>
                         </button>
                       </div>
                     </form>
@@ -718,7 +718,9 @@ export const SecurityCenterModal: React.FC = () => {
                             {node.targetPath}
                           </div>
                           <div style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                            Decoy only · {node.fileCount} fake files generated by SaveThePlan
+                            {t("security.decoyFilesCount", {
+                              count: node.fileCount,
+                            })}
                           </div>
                         </div>
 
@@ -727,34 +729,31 @@ export const SecurityCenterModal: React.FC = () => {
                             type="button"
                             className="composer-mini-btn"
                             disabled={busyAction}
-                            aria-label={`Regenerate fake files of decoy workspace ${node.label}`}
                             onClick={() => {
                               void handleRefreshNode(node.targetPath);
                             }}
                           >
                             <RefreshIcon size={12} />
-                            <span>Regenerate Fake Files</span>
+                            <span>{t("security.regenerateFake")}</span>
                           </button>
                           <button
                             type="button"
                             className="composer-mini-btn"
                             disabled={busyAction}
                             style={{ color: "var(--danger)" }}
-                            aria-label={`Remove decoy files of ${node.label}`}
                             onClick={() => {
                               requestDeleteConfirm({
-                                title: "Remove Decoy Workspace?",
+                                title: t("deleteConfirm.decoyNodeTitle"),
                                 targetName: `${node.label} (${node.targetPath})`,
-                                description:
-                                  "Deletes the synthetic AI agent decoy files generated by SaveThePlan inside this folder.",
-                                confirmLabel: "Remove Decoy Files",
+                                description: t("deleteConfirm.decoyNodeDesc"),
+                                confirmLabel: t("deleteConfirm.decoyNodeConfirm"),
                                 severity: "standard",
                                 onConfirm: () => handleRemoveNode(node.targetPath),
                               });
                             }}
                           >
                             <TrashIcon size={12} />
-                            <span>Remove Decoy Files</span>
+                            <span>{t("security.removeDecoyFiles")}</span>
                           </button>
                         </div>
                       </div>
@@ -772,7 +771,7 @@ export const SecurityCenterModal: React.FC = () => {
             className="btn-secondary"
             onClick={closeSecurityModal}
           >
-            Close
+            {t("common.close")}
           </button>
         </div>
       </div>

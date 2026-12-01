@@ -10,6 +10,7 @@
 
 import React, { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useI18n } from "../../i18n";
 import { tauriClient } from "../../ipc/tauriClient";
 import { useProjectStore } from "../../stores/useProjectStore";
 import { useSearchStore } from "../../stores/useSearchStore";
@@ -34,6 +35,7 @@ export const WindowTopBar: React.FC<WindowTopBarProps> = ({
   isProjectPlanWindow,
   isAppLocked,
 }) => {
+  const { t } = useI18n();
   const projects = useProjectStore((s) => s.projects);
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
   const selectProject = useProjectStore((s) => s.selectProject);
@@ -101,7 +103,7 @@ export const WindowTopBar: React.FC<WindowTopBarProps> = ({
           S
         </span>
         <span className="topbar-title" data-tauri-drag-region>
-          {isProjectPlanWindow ? "SAVETHEPLAN · PROJECT PLAN" : "SAVETHEPLAN"}
+          {isProjectPlanWindow ? t("topbar.planWindowTitle") : "SaveThePlan"}
         </span>
       </div>
 
@@ -112,7 +114,7 @@ export const WindowTopBar: React.FC<WindowTopBarProps> = ({
               projects.length > 0 && (
                 <select
                   className="topbar-project-select"
-                  aria-label="Active Project Plan"
+                  aria-label={t("topbar.activeProjectPlan")}
                   value={activeProjectId ?? ""}
                   onChange={(e) => {
                     if (e.target.value) {
@@ -133,13 +135,13 @@ export const WindowTopBar: React.FC<WindowTopBarProps> = ({
                   <button
                     type="button"
                     className="topbar-btn"
-                    title="Open Project Plan in dedicated large window"
+                    title={t("topbar.planWindowTooltip")}
                     onClick={() => {
                       void openProjectPlanWindow(activeProjectId);
                     }}
                   >
                     <ExternalWindowIcon size={13} />
-                    <span>Plan Window</span>
+                    <span>{t("topbar.planWindowBtn")}</span>
                   </button>
                 )}
 
@@ -149,7 +151,7 @@ export const WindowTopBar: React.FC<WindowTopBarProps> = ({
                   onClick={() => openSearchModal("history")}
                 >
                   <HistoryIcon size={14} />
-                  <span>History</span>
+                  <span>{t("topbar.history")}</span>
                 </button>
 
                 <button
@@ -158,7 +160,7 @@ export const WindowTopBar: React.FC<WindowTopBarProps> = ({
                   onClick={() => openSearchModal("search")}
                 >
                   <SearchIcon size={14} />
-                  <span>Search everything</span>
+                  <span>{t("topbar.searchEverything")}</span>
                   <kbd className="topbar-kbd">Ctrl K</kbd>
                 </button>
               </>
@@ -168,13 +170,13 @@ export const WindowTopBar: React.FC<WindowTopBarProps> = ({
               <button
                 type="button"
                 className="topbar-btn"
-                title="Lock workspace immediately"
+                title={t("topbar.lockTooltip")}
                 onClick={() => {
                   void lockAppNow();
                 }}
               >
                 <LockClosedIcon size={13} />
-                <span>Lock Now</span>
+                <span>{t("topbar.lockNow")}</span>
               </button>
             )}
           </div>
@@ -184,8 +186,8 @@ export const WindowTopBar: React.FC<WindowTopBarProps> = ({
           <button
             type="button"
             className="win-ctrl-btn"
-            aria-label="Minimize window"
-            title="Minimize"
+            aria-label={t("topbar.minimize")}
+            title={t("topbar.minimize")}
             onClick={handleMinimize}
           >
             <MinimizeWindowIcon size={11} />
@@ -194,8 +196,8 @@ export const WindowTopBar: React.FC<WindowTopBarProps> = ({
           <button
             type="button"
             className="win-ctrl-btn"
-            aria-label={isMaximized ? "Restore window" : "Maximize window"}
-            title={isMaximized ? "Restore" : "Maximize"}
+            aria-label={isMaximized ? t("topbar.restore") : t("topbar.maximize")}
+            title={isMaximized ? t("topbar.restore") : t("topbar.maximize")}
             onClick={() => {
               void handleToggleMaximize();
             }}
@@ -210,8 +212,8 @@ export const WindowTopBar: React.FC<WindowTopBarProps> = ({
           <button
             type="button"
             className="win-ctrl-btn is-close"
-            aria-label="Close window"
-            title="Close"
+            aria-label={t("topbar.close")}
+            title={t("topbar.close")}
             onClick={handleClose}
           >
             <CloseIcon size={13} />

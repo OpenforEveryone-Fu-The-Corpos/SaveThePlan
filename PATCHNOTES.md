@@ -1,5 +1,15 @@
 # SaveThePlan Patch Notes
 
+## Update 1.3.0
+
+Cleaner layout, one clear home for every color setting, 12 offline languages, and a bunch of small quality-of-life upgrades.
+
+* **Cleaner sidebar & channel rows**: Drag the sidebar edge to resize it freely (double-click to reset) — the old global width preset is gone. Channels now show optional entry counts on the right and quick rename/delete buttons on hover, with a clean right-click menu (Highlight, Rename, Archive, Delete). Server header menu is trimmed down to the 4 actions you actually need.
+* **"All Projects" & archived items**: New folder button at the top of the server rail lets you search all projects and restore archived ones. Archived channels also show up in a collapsible section at the bottom of the sidebar so nothing gets lost.
+* **All designs & colors in one place**: Appearance Studio now has a clear on/off toggle for Global vs. Per-Server designs plus a single home for all category and channel colors (with a clear note that category group colors apply to every channel inside). The "New Text Channel" modal is small and focused again, and "Create Server Project" drops the unnecessary starter-channel option and preview clutter in favor of a full live theme picker.
+* **Better stream cards & composer**: Sent messages now use framed Context and Type badges, localized relative timestamps, and an inline Project Plan status dropdown with a quick unlink button underneath. Composer Context and Type menus now open upwards so they never hide behind the Windows taskbar, and clicking a pinned message jumps right to it.
+* **12 offline languages**: Switch anytime in Settings between English, Deutsch, Español, Français, Italiano, Português, Nederlands, Polski, Türkçe, Русский, 日本語, and 简体中文 — still 100% offline.
+
 ## Update 1.2.0
 
 Weniger Fenster, schnellere Klicks und eigene Farben pro Server.

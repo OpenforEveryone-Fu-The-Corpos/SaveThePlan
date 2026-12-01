@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React, { useState } from "react";
+import { useI18n } from "../../i18n";
 import { useContextMenuStore } from "../../stores/useContextMenuStore";
 import {
   type PointerDropTarget,
@@ -89,6 +90,8 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
   onMoveTask,
   onJumpToCategory,
 }) => {
+  const { t } = useI18n();
+
   const [isRenaming, setIsRenaming] = useState(false);
   const [draftName, setDraftName] = useState(column.name);
   const [quickTitle, setQuickTitle] = useState("");
@@ -148,12 +151,12 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
       [
         {
           id: "col_add_task",
-          label: "Add Task in Column",
+          label: t("kanban.addTaskInColumn"),
           onSelect: () => onStartQuickAdd(column.id),
         },
         {
           id: "col_rename",
-          label: "Rename Column",
+          label: t("kanban.renameColumn"),
           onSelect: () => {
             setDraftName(column.name);
             setIsRenaming(true);
@@ -161,26 +164,26 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
         },
         {
           id: "col_toggle_done",
-          label: "Marks Tasks Completed",
+          label: t("kanban.marksCompleted"),
           checked: column.isDoneColumn,
           onSelect: () => onToggleDoneColumn(column),
         },
         {
           id: "col_move_left",
-          label: "Move Column Left",
+          label: t("kanban.moveColumnLeft"),
           separatorBefore: true,
           disabled: !canMoveColumnLeft,
           onSelect: onShiftColumnLeft,
         },
         {
           id: "col_move_right",
-          label: "Move Column Right",
+          label: t("kanban.moveColumnRight"),
           disabled: !canMoveColumnRight,
           onSelect: onShiftColumnRight,
         },
         {
           id: "col_delete",
-          label: "Delete Column (Moves Tasks Safely)",
+          label: t("kanban.deleteColumnMenu"),
           danger: true,
           separatorBefore: true,
           disabled: !canDeleteColumn,
@@ -237,7 +240,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
               <button
                 type="submit"
                 className="icon-action-btn"
-                title="Save column name"
+                title={t("common.save")}
                 onMouseDown={(e) => e.preventDefault()}
               >
                 <CheckIcon size={12} />
@@ -277,7 +280,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
             type="button"
             className="icon-action-btn"
             style={{ width: "22px", height: "22px" }}
-            title={`Add task to ${column.name}`}
+            title={t("kanban.addTaskInColumn")}
             onClick={() => onStartQuickAdd(column.id)}
           >
             <PlusIcon size={14} />
@@ -286,7 +289,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
             type="button"
             className="icon-action-btn"
             style={{ width: "22px", height: "22px" }}
-            title="Column Options"
+            title={column.name}
             onClick={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               openColumnMenuAt(rect.left, rect.bottom + 4);
@@ -308,7 +311,9 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
               type="text"
               className="form-input"
               style={{ height: "28px", fontSize: "12px", padding: "0 8px" }}
-              placeholder={`Add task to ${column.name}...`}
+              placeholder={t("kanban.addTaskPlaceholder", {
+                column: column.name,
+              })}
               value={quickTitle}
               onChange={(e) => setQuickTitle(e.target.value)}
               onKeyDown={(e) => {
@@ -329,7 +334,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
                   onCancelQuickAdd();
                 }}
               >
-                Cancel
+                {t("common.cancel")}
               </button>
               <button
                 type="submit"
@@ -337,7 +342,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
                 style={{ height: "24px", padding: "0 10px", fontSize: "11.5px" }}
                 disabled={submittingQuick || !quickTitle.trim()}
               >
-                Add
+                {t("common.add")}
               </button>
             </div>
           </form>
@@ -345,10 +350,8 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
 
         {tasks.length === 0 && !isQuickAdding ? (
           <div className="kanban-empty-col">
-            <div className="kanban-empty-title">Empty</div>
-            <p className="kanban-empty-desc">
-              Drop tasks here or click + to add a task
-            </p>
+            <div className="kanban-empty-title">{t("kanban.emptyColTitle")}</div>
+            <p className="kanban-empty-desc">{t("kanban.emptyColDesc")}</p>
           </div>
         ) : (
           tasks.map((task) => (
@@ -380,7 +383,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
             onClick={() => onStartQuickAdd(column.id)}
           >
             <PlusIcon size={12} />
-            <span>Add task</span>
+            <span>{t("kanban.addTaskBtn")}</span>
           </button>
         )}
       </div>

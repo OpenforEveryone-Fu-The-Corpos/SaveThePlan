@@ -9,6 +9,7 @@
 // ============================================================================
 
 import React from "react";
+import { useI18n } from "../../i18n";
 import { toLocalAssetUrl } from "../../ipc/tauriClient";
 import { useBackupStore } from "../../stores/useBackupStore";
 import { useContextMenuStore } from "../../stores/useContextMenuStore";
@@ -29,6 +30,7 @@ import {
 import type { Project } from "../../types/workspace";
 import {
   BackupDriveIcon,
+  FolderSearchIcon,
   PaletteIcon,
   PlusIcon,
   SettingsGearIcon,
@@ -36,17 +38,14 @@ import {
 } from "../icons/LocalIcons";
 
 export const ProjectRail: React.FC = () => {
+  const { t } = useI18n();
   const projects = useProjectStore((s) => s.projects);
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
+  const isAllProjectsModalOpen = useProjectStore((s) => s.isAllProjectsModalOpen);
   const selectProject = useProjectStore((s) => s.selectProject);
-  const setStageMode = useProjectStore((s) => s.setStageMode);
-  const openProjectPlanWindow = useProjectStore((s) => s.openProjectPlanWindow);
+  const openAllProjectsModal = useProjectStore((s) => s.openAllProjectsModal);
   const openCreateProjectModal = useProjectStore((s) => s.openCreateProjectModal);
   const openEditProjectModal = useProjectStore((s) => s.openEditProjectModal);
-  const openCreateCategoryModal = useProjectStore((s) => s.openCreateCategoryModal);
-  const openCreateCategoryGroupModal = useProjectStore(
-    (s) => s.openCreateCategoryGroupModal,
-  );
   const reorderProjects = useProjectStore((s) => s.reorderProjects);
   const archiveProject = useProjectStore((s) => s.archiveProject);
   const deleteProject = useProjectStore((s) => s.deleteProject);
@@ -91,71 +90,15 @@ export const ProjectRail: React.FC = () => {
       [
         {
           id: "open_project",
-          label: "Open Project",
+          label: t("sidebar.openProject"),
           checked: isActive,
           onSelect: () => {
             void selectProject(project.id);
           },
         },
         {
-          id: "project_overview",
-          label: "Project Overview",
-          onSelect: () => {
-            void (async () => {
-              if (!isActive) {
-                await selectProject(project.id);
-              }
-              setStageMode("overview");
-            })();
-          },
-        },
-        {
-          id: "project_plan",
-          label: "Project Plan",
-          onSelect: () => {
-            void (async () => {
-              if (!isActive) {
-                await selectProject(project.id);
-              }
-              setStageMode("kanban");
-            })();
-          },
-        },
-        {
-          id: "project_plan_window",
-          label: "Open Project Plan in Window",
-          onSelect: () => {
-            void openProjectPlanWindow(project.id);
-          },
-        },
-        {
-          id: "new_channel",
-          label: "New Text Channel",
-          separatorBefore: true,
-          onSelect: () => {
-            void (async () => {
-              if (!isActive) {
-                await selectProject(project.id);
-              }
-              openCreateCategoryModal(null);
-            })();
-          },
-        },
-        {
-          id: "new_group",
-          label: "New Category Group",
-          onSelect: () => {
-            void (async () => {
-              if (!isActive) {
-                await selectProject(project.id);
-              }
-              openCreateCategoryGroupModal();
-            })();
-          },
-        },
-        {
           id: "server_appearance",
-          label: "Server Appearance & Theme",
+          label: t("sidebar.serverAppearance"),
           separatorBefore: true,
           onSelect: () => {
             void (async () => {
@@ -168,27 +111,29 @@ export const ProjectRail: React.FC = () => {
         },
         {
           id: "edit_project",
-          label: "Edit Project",
+          label: t("sidebar.editProject"),
           onSelect: () => openEditProjectModal(project),
         },
         {
           id: "archive_project",
-          label: "Archive Project",
+          label: t("sidebar.archiveProject"),
           onSelect: () => {
             void archiveProject(project.id);
           },
         },
         {
           id: "delete_project",
-          label: "Delete Project",
+          label: t("sidebar.deleteProject"),
           danger: true,
           separatorBefore: true,
           onSelect: () => {
             requestDeleteConfirm({
-              title: "Delete Server Project?",
+              title: t("deleteConfirm.projectTitle"),
               targetName: project.name,
-              description: `Permanently deletes "${project.name}", all category groups, channels, stream entries, attachments, and Project Plan tasks from your Local Vault. This cannot be undone.`,
-              confirmLabel: "Delete Server",
+              description: t("deleteConfirm.projectDesc", {
+                name: project.name,
+              }),
+              confirmLabel: t("deleteConfirm.projectConfirm"),
               severity: "critical",
               onConfirm: () => deleteProject(project.id),
             });
@@ -206,48 +151,65 @@ export const ProjectRail: React.FC = () => {
       e.clientY,
       [
         {
+          id: "all_projects_ctx",
+          label: t("rail.allProjects"),
+          onSelect: openAllProjectsModal,
+        },
+        {
           id: "create_project",
-          label: "Create Local Project",
+          label: t("rail.createProject"),
           onSelect: openCreateProjectModal,
         },
         {
           id: "appearance",
-          label: "Appearance Studio",
+          label: t("rail.appearance"),
           separatorBefore: true,
           onSelect: () => openThemeStudio("global"),
         },
         {
           id: "backups",
-          label: "Multi Path Backups",
+          label: t("rail.backups"),
           onSelect: () => {
             void openBackupModal();
           },
         },
         {
           id: "security",
-          label: "Security and Password Lock",
+          label: t("rail.security"),
           onSelect: () => {
             void openSecurityModal();
           },
         },
         {
           id: "settings",
-          label: "Settings",
+          label: t("rail.settings"),
           separatorBefore: true,
           onSelect: () => openSettings(),
         },
       ],
-      "Workspace",
+      t("rail.workspace"),
     );
   };
 
   return (
     <aside
       className="project-rail"
-      aria-label="Local Projects"
+      aria-label={t("rail.allProjects")}
       onContextMenu={handleRailBackgroundContextMenu}
     >
       <div className="rail-projects-scroll">
+        <button
+          type="button"
+          className={`rail-all-projects-btn ${isAllProjectsModalOpen ? "is-active" : ""}`}
+          title={t("rail.allProjectsTooltip")}
+          aria-label={t("rail.allProjects")}
+          onClick={openAllProjectsModal}
+        >
+          <FolderSearchIcon size={18} />
+        </button>
+
+        <div className="rail-divider" />
+
         {projects.map((project) => {
           const isActive = project.id === activeProjectId;
           const isDropBefore =
@@ -275,7 +237,7 @@ export const ProjectRail: React.FC = () => {
                     : buildProjectBadgeGradient(project.iconBgHex),
                   color: pickReadableForeground(project.iconBgHex),
                 }}
-                title={`${project.name} (Right click for options, drag to reorder)`}
+                title={t("rail.projectTooltip", { name: project.name })}
                 onPointerDown={(e) => {
                   startPointerDragSession(
                     e,
@@ -309,7 +271,8 @@ export const ProjectRail: React.FC = () => {
         <button
           type="button"
           className="rail-add-btn"
-          title="Create Local Project"
+          title={t("rail.createProject")}
+          aria-label={t("rail.createProject")}
           onClick={openCreateProjectModal}
         >
           <PlusIcon size={16} />
@@ -320,7 +283,8 @@ export const ProjectRail: React.FC = () => {
         <button
           type="button"
           className="rail-tool-btn"
-          title="Appearance and Surface Gradients"
+          title={t("rail.appearance")}
+          aria-label={t("rail.appearance")}
           onClick={() => openThemeStudio("project")}
         >
           <PaletteIcon size={16} />
@@ -329,7 +293,8 @@ export const ProjectRail: React.FC = () => {
         <button
           type="button"
           className="rail-tool-btn"
-          title="Multi Path Backups"
+          title={t("rail.backups")}
+          aria-label={t("rail.backups")}
           onClick={() => {
             void openBackupModal();
           }}
@@ -340,7 +305,8 @@ export const ProjectRail: React.FC = () => {
         <button
           type="button"
           className={`rail-tool-btn ${isProtected ? "is-protected" : ""}`}
-          title="Security and Password Lock"
+          title={t("rail.security")}
+          aria-label={t("rail.security")}
           onClick={() => {
             void openSecurityModal();
           }}
@@ -351,7 +317,8 @@ export const ProjectRail: React.FC = () => {
         <button
           type="button"
           className="rail-tool-btn"
-          title="Settings"
+          title={t("rail.settings")}
+          aria-label={t("rail.settings")}
           onClick={() => openSettings()}
         >
           <SettingsGearIcon size={16} />

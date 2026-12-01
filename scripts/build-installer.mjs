@@ -178,6 +178,10 @@ function planInstallerBuild({ env = process.env, projectRoot, skipExeBuild = fal
       command: makensis,
       args: [
         '/V2',
+        // installer.nsi is UTF-8 without BOM; without this flag makensis reads it as ANSI
+        // and German umlauts render as mojibake (e.g. "VerknÃ¼pfung").
+        '/INPUTCHARSET',
+        'UTF8',
         `/DAPP_VERSION=${version}`,
         `/DEXE_PATH=${exePath}`,
         `/DICON_PATH=${iconPath}`,

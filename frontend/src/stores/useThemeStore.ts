@@ -40,6 +40,8 @@ interface ThemeStoreState {
   setStudioScope: (scope: StudioTargetScope) => void;
   closeThemeStudio: () => void;
   updateThemeSettings: (input: UpdateThemeSettingsInput) => Promise<void>;
+  patchThemeSettings: (patch: Partial<UpdateThemeSettingsInput>) => Promise<void>;
+  previewSidebarWidthPx: (widthPx: number) => void;
 }
 
 export const useThemeStore = create<ThemeStoreState>()((set, get) => ({
@@ -93,5 +95,37 @@ export const useThemeStore = create<ThemeStoreState>()((set, get) => ({
     } catch (err) {
       set({ themeError: extractErrorMessage(err) });
     }
+  },
+
+  patchThemeSettings: async (patch: Partial<UpdateThemeSettingsInput>) => {
+    const cur = get().settings;
+    await get().updateThemeSettings({
+      activePresetId: patch.activePresetId ?? cur.activePresetId,
+      useCustomAccent: patch.useCustomAccent ?? cur.useCustomAccent,
+      customAccentHex: patch.customAccentHex ?? cur.customAccentHex,
+      uiDensity: patch.uiDensity ?? cur.uiDensity,
+      sidebarWidthPx: patch.sidebarWidthPx ?? cur.sidebarWidthPx,
+      cornerStyle: patch.cornerStyle ?? cur.cornerStyle,
+      gradientMode: patch.gradientMode ?? cur.gradientMode,
+      fontSizePx: patch.fontSizePx ?? cur.fontSizePx,
+      categoryColorThemeEnabled:
+        patch.categoryColorThemeEnabled ?? cur.categoryColorThemeEnabled,
+      serverThemesEnabled:
+        patch.serverThemesEnabled ?? cur.serverThemesEnabled,
+      showChannelEntryCounts:
+        patch.showChannelEntryCounts ?? cur.showChannelEntryCounts,
+      language: patch.language ?? cur.language,
+    });
+  },
+
+  previewSidebarWidthPx: (widthPx: number) => {
+    const clamped = Math.min(440, Math.max(190, Math.round(widthPx)));
+    document.documentElement.style.setProperty("--sidebar-width", `${clamped}px`);
+    set({
+      settings: {
+        ...get().settings,
+        sidebarWidthPx: clamped,
+      },
+    });
   },
 }));

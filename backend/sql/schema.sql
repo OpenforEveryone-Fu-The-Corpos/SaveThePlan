@@ -409,11 +409,14 @@ CREATE TABLE IF NOT EXISTS theme_settings (
     use_custom_accent INTEGER NOT NULL DEFAULT 0 CHECK (use_custom_accent IN (0, 1)),
     custom_accent_hex TEXT NOT NULL DEFAULT '#5865F2' CHECK (length(custom_accent_hex) = 7 AND substr(custom_accent_hex, 1, 1) = '#'),
     ui_density TEXT NOT NULL DEFAULT 'normal' CHECK (ui_density IN ('compact', 'normal', 'spacious')),
-    sidebar_width TEXT NOT NULL DEFAULT 'normal' CHECK (sidebar_width IN ('narrow', 'normal', 'wide')),
+    sidebar_width_px INTEGER NOT NULL DEFAULT 256 CHECK (sidebar_width_px BETWEEN 190 AND 440),
     corner_style TEXT NOT NULL DEFAULT 'sharp' CHECK (corner_style IN ('sharp', 'soft', 'round')),
     gradient_mode TEXT NOT NULL DEFAULT 'subtle' CHECK (gradient_mode IN ('flat', 'subtle', 'rich')),
     font_size_px INTEGER NOT NULL DEFAULT 15 CHECK (font_size_px BETWEEN 8 AND 72),
     category_color_theme_enabled INTEGER NOT NULL DEFAULT 1 CHECK (category_color_theme_enabled IN (0, 1)),
+    server_themes_enabled INTEGER NOT NULL DEFAULT 1 CHECK (server_themes_enabled IN (0, 1)),
+    show_channel_entry_counts INTEGER NOT NULL DEFAULT 1 CHECK (show_channel_entry_counts IN (0, 1)),
+    language TEXT NOT NULL DEFAULT 'en',
     updated_at INTEGER NOT NULL
 );
 
@@ -465,12 +468,14 @@ INSERT OR IGNORE INTO theme_presets (
 /* Seed Singleton Theme Settings and Security Settings */
 INSERT OR IGNORE INTO theme_settings (
     id, active_preset_id, use_custom_accent, custom_accent_hex,
-    ui_density, sidebar_width, corner_style, gradient_mode, font_size_px,
-    category_color_theme_enabled, updated_at
+    ui_density, sidebar_width_px, corner_style, gradient_mode, font_size_px,
+    category_color_theme_enabled, server_themes_enabled, show_channel_entry_counts,
+    language, updated_at
 ) VALUES (
     1, 'discord_ash', 0, '#E5B842',
-    'normal', 'normal', 'sharp', 'subtle', 15,
-    1, 0
+    'normal', 256, 'sharp', 'subtle', 15,
+    1, 1, 1,
+    'en', 0
 );
 
 INSERT OR IGNORE INTO security_settings (

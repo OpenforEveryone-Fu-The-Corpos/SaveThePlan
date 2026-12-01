@@ -41,7 +41,7 @@ const AUDIO_EXTENSIONS = new Set([
   "opus",
 ]);
 
-export function extractExtensionLower(pathOrExt: string): string {
+function extractExtensionLower(pathOrExt: string): string {
   const trimmed = pathOrExt.trim().replace(/^\.+/, "");
   if (!trimmed.includes(".") && !trimmed.includes("/") && !trimmed.includes("\\")) {
     return trimmed.toLowerCase();

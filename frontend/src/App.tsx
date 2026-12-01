@@ -15,6 +15,7 @@ import { ThemeStudioModal } from "./components/appearance/ThemeStudioModal";
 import { BackupManagerModal } from "./components/backups/BackupManagerModal";
 import { KanbanBoard } from "./components/kanban/KanbanBoard";
 import { ProjectOverview } from "./components/overview/ProjectOverview";
+import { AllProjectsModal } from "./components/rail/AllProjectsModal";
 import { ProjectModal } from "./components/rail/ProjectModal";
 import { ProjectRail } from "./components/rail/ProjectRail";
 import { GlobalSearchModal } from "./components/search/GlobalSearchModal";
@@ -30,6 +31,7 @@ import { ProjectSidebar } from "./components/sidebar/ProjectSidebar";
 import { CategoryView } from "./components/stream/CategoryView";
 import { MediaLightboxModal } from "./components/stream/MediaLightboxModal";
 import { MetadataManagerModal } from "./components/stream/MetadataManagerModal";
+import { useI18n } from "./i18n";
 import { tauriClient } from "./ipc/tauriClient";
 import { useBackupStore } from "./stores/useBackupStore";
 import { useContextMenuStore } from "./stores/useContextMenuStore";
@@ -48,6 +50,7 @@ import { useThemeStore } from "./stores/useThemeStore";
 import type { WorkspaceSyncEvent } from "./types/security";
 
 export const App: React.FC = () => {
+  const { t } = useI18n();
   const queryParams = useMemo(() => new URLSearchParams(window.location.search), []);
   const isProjectPlanWindow = queryParams.get("window") === "project_plan";
   const initialQueryProjectId = queryParams.get("projectId");
@@ -57,11 +60,13 @@ export const App: React.FC = () => {
   const activeCategoryId = useProjectStore((s) => s.activeCategoryId);
   const categoryGroups = useProjectStore((s) => s.categoryGroups);
   const categories = useProjectStore((s) => s.categories);
+  const archivedCategories = useProjectStore((s) => s.archivedCategories);
   const stageMode = useProjectStore((s) => s.stageMode);
   const initializeWorkspace = useProjectStore((s) => s.initializeWorkspace);
   const refreshWorkspaceSilently = useProjectStore((s) => s.refreshWorkspaceSilently);
   const selectProject = useProjectStore((s) => s.selectProject);
   const selectCategory = useProjectStore((s) => s.selectCategory);
+  const closeAllProjectsModal = useProjectStore((s) => s.closeAllProjectsModal);
   const closeProjectModal = useProjectStore((s) => s.closeProjectModal);
   const closeCategoryModal = useProjectStore((s) => s.closeCategoryModal);
 
@@ -128,7 +133,9 @@ export const App: React.FC = () => {
     let effectiveCategoryColor: string | null = null;
     if (!isProjectPlanWindow && stageMode === "category" && activeCategoryId) {
       const activeCat =
-        categories.find((c) => c.id === activeCategoryId) ?? null;
+        categories.find((c) => c.id === activeCategoryId) ??
+        archivedCategories.find((c) => c.id === activeCategoryId) ??
+        null;
       const parentGroup = activeCat?.groupId
         ? categoryGroups.find((g) => g.id === activeCat.groupId) ?? null
         : null;
@@ -144,6 +151,7 @@ export const App: React.FC = () => {
     projects,
     activeProjectId,
     categories,
+    archivedCategories,
     categoryGroups,
     activeCategoryId,
     stageMode,
@@ -333,6 +341,7 @@ export const App: React.FC = () => {
         closeContextMenu();
         closeLightbox();
         closeSearchModal();
+        closeAllProjectsModal();
         closeProjectModal();
         closeCategoryModal();
         closeMetadataModal();
@@ -352,6 +361,7 @@ export const App: React.FC = () => {
     closeContextMenu,
     closeLightbox,
     closeSearchModal,
+    closeAllProjectsModal,
     closeProjectModal,
     closeCategoryModal,
     closeMetadataModal,
@@ -426,15 +436,16 @@ export const App: React.FC = () => {
         <div className="os-drop-overlay" aria-hidden="true">
           <div className="os-drop-card">
             <div className="os-drop-title">
-              Drop Local Media or Files into #{activeCategoryName}
+              {t("shell.dropTitle", { channel: activeCategoryName })}
             </div>
             <div className="os-drop-desc">
-              Images, videos, audio, and documents stay 100 percent inside your offline vault
+              {t("shell.dropDesc")}
             </div>
           </div>
         </div>
       )}
 
+      <AllProjectsModal />
       <ProjectModal />
       <CategoryModal />
       <MetadataManagerModal />

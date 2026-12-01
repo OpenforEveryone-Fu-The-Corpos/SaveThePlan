@@ -9,9 +9,11 @@
 // ============================================================================
 
 import React, { useEffect, useMemo, useState } from "react";
+import { useI18n } from "../../i18n";
 import { useProjectStore } from "../../stores/useProjectStore";
 import { useThemeStore } from "../../stores/useThemeStore";
 import {
+  CATEGORY_THEME_SWATCHES,
   CUSTOM_ACCENT_SWATCHES,
   DEFAULT_THEME_PRESET,
   PRESET_STUDIO_METADATA,
@@ -20,44 +22,14 @@ import {
 import type {
   CornerStyle,
   GradientMode,
-  SidebarWidth,
   ThemePreset,
   UiDensity,
 } from "../../types/appearance";
-import { CheckIcon, CloseIcon } from "../icons/LocalIcons";
-
-const FILTER_TABS: { id: PresetFilterCategory; label: string }[] = [
-  { id: "all", label: "All 20" },
-  { id: "dark_oled", label: "Dark and OLED" },
-  { id: "light_warm", label: "Light and Warm" },
-  { id: "vivid_contrast", label: "Vivid and Contrast" },
-];
-
-const DENSITY_OPTIONS: { id: UiDensity; label: string }[] = [
-  { id: "compact", label: "Compact" },
-  { id: "normal", label: "Normal" },
-  { id: "spacious", label: "Spacious" },
-];
-
-const SIDEBAR_OPTIONS: { id: SidebarWidth; label: string }[] = [
-  { id: "narrow", label: "Narrow" },
-  { id: "normal", label: "Normal" },
-  { id: "wide", label: "Wide" },
-];
-
-const CORNER_OPTIONS: { id: CornerStyle; label: string }[] = [
-  { id: "sharp", label: "Sharp" },
-  { id: "soft", label: "Soft" },
-  { id: "round", label: "Round" },
-];
-
-const GRADIENT_OPTIONS: { id: GradientMode; label: string }[] = [
-  { id: "flat", label: "Flat" },
-  { id: "subtle", label: "Subtle" },
-  { id: "rich", label: "Rich" },
-];
+import { CheckIcon, CloseIcon, PaletteIcon } from "../icons/LocalIcons";
 
 export const ThemeStudioModal: React.FC = () => {
+  const { t } = useI18n();
+
   const isOpen = useThemeStore((s) => s.isStudioOpen);
   const studioScope = useThemeStore((s) => s.studioScope);
   const setStudioScope = useThemeStore((s) => s.setStudioScope);
@@ -66,18 +38,23 @@ export const ThemeStudioModal: React.FC = () => {
   const activeContext = useThemeStore((s) => s.activeContext);
   const themeError = useThemeStore((s) => s.themeError);
   const closeThemeStudio = useThemeStore((s) => s.closeThemeStudio);
-  const updateThemeSettings = useThemeStore((s) => s.updateThemeSettings);
+  const patchThemeSettings = useThemeStore((s) => s.patchThemeSettings);
 
   const projects = useProjectStore((s) => s.projects);
   const activeProjectId = useProjectStore((s) => s.activeProjectId);
+  const categoryGroups = useProjectStore((s) => s.categoryGroups);
+  const categories = useProjectStore((s) => s.categories);
   const updateProjectTheme = useProjectStore((s) => s.updateProjectTheme);
+  const setCategoryGroupColor = useProjectStore((s) => s.setCategoryGroupColor);
+  const setCategoryColor = useProjectStore((s) => s.setCategoryColor);
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeProjectId) ?? null,
     [projects, activeProjectId],
   );
 
-  const effectiveScope = activeProject ? studioScope : "global";
+  const effectiveScope =
+    settings.serverThemesEnabled && activeProject ? studioScope : "global";
 
   const hasProjectCustomTheme = Boolean(
     activeProject &&
@@ -144,20 +121,34 @@ export const ThemeStudioModal: React.FC = () => {
     return null;
   }
 
+  const filterTabs: { id: PresetFilterCategory; label: string }[] = [
+    { id: "all", label: t("theme.filterAll") },
+    { id: "dark_oled", label: t("theme.filterDark") },
+    { id: "light_warm", label: t("theme.filterLight") },
+    { id: "vivid_contrast", label: t("theme.filterVivid") },
+  ];
+
+  const densityOptions: { id: UiDensity; label: string }[] = [
+    { id: "compact", label: t("theme.densityCompact") },
+    { id: "normal", label: t("theme.densityNormal") },
+    { id: "spacious", label: t("theme.densitySpacious") },
+  ];
+
+  const cornerOptions: { id: CornerStyle; label: string }[] = [
+    { id: "sharp", label: t("theme.cornerSharp") },
+    { id: "soft", label: t("theme.cornerSoft") },
+    { id: "round", label: t("theme.cornerRound") },
+  ];
+
+  const gradientOptions: { id: GradientMode; label: string }[] = [
+    { id: "flat", label: t("theme.gradFlat") },
+    { id: "subtle", label: t("theme.gradSubtle") },
+    { id: "rich", label: t("theme.gradRich") },
+  ];
+
   const applyGlobalPartial = (patch: Partial<typeof settings>) => {
     setLocalHexError(null);
-    void updateThemeSettings({
-      activePresetId: patch.activePresetId ?? settings.activePresetId,
-      useCustomAccent: patch.useCustomAccent ?? settings.useCustomAccent,
-      customAccentHex: patch.customAccentHex ?? settings.customAccentHex,
-      uiDensity: patch.uiDensity ?? settings.uiDensity,
-      sidebarWidth: patch.sidebarWidth ?? settings.sidebarWidth,
-      cornerStyle: patch.cornerStyle ?? settings.cornerStyle,
-      gradientMode: patch.gradientMode ?? settings.gradientMode,
-      fontSizePx: patch.fontSizePx ?? settings.fontSizePx,
-      categoryColorThemeEnabled:
-        patch.categoryColorThemeEnabled ?? settings.categoryColorThemeEnabled,
-    });
+    void patchThemeSettings(patch);
   };
 
   const applyServerThemePatch = (patch: {
@@ -219,7 +210,7 @@ export const ThemeStudioModal: React.FC = () => {
     const raw = hexInput.trim();
     const withHash = raw.startsWith("#") ? raw : `#${raw}`;
     if (!/^#[0-9A-Fa-f]{6}$/.test(withHash)) {
-      setLocalHexError("Enter a valid six digit hex color such as #f0b429");
+      setLocalHexError(t("theme.invalidHex"));
       return;
     }
     const upper = withHash.toUpperCase();
@@ -272,6 +263,17 @@ export const ThemeStudioModal: React.FC = () => {
     });
   };
 
+  const handleToggleDedicatedForActiveServer = () => {
+    if (!activeProject) {
+      return;
+    }
+    if (hasProjectCustomTheme) {
+      handleResetServerTheme();
+    } else {
+      applyServerThemePatch({ themePresetId: settings.activePresetId });
+    }
+  };
+
   const commitFontSize = (rawVal: string) => {
     const parsed = Number.parseInt(rawVal, 10);
     if (Number.isNaN(parsed)) {
@@ -291,15 +293,18 @@ export const ThemeStudioModal: React.FC = () => {
         className="modal-card is-xxl"
         role="dialog"
         aria-modal="true"
-        aria-label="Appearance and Colors Studio"
+        aria-label={t("theme.title")}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
-          <h2 className="modal-title">Appearance and Colors</h2>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <PaletteIcon size={16} />
+            <h2 className="modal-title">{t("theme.title")}</h2>
+          </div>
           <button
             type="button"
             className="icon-action-btn"
-            aria-label="Close"
+            aria-label={t("common.close")}
             onClick={closeThemeStudio}
           >
             <CloseIcon size={16} />
@@ -307,65 +312,121 @@ export const ThemeStudioModal: React.FC = () => {
         </div>
 
         <div className="modal-body" style={{ gap: "16px" }}>
-          {activeProject && (
-            <div className="studio-scope-bar">
-              <div className="studio-scope-tabs">
-                <button
-                  type="button"
-                  className={`studio-scope-tab ${effectiveScope === "project" ? "is-active" : ""}`}
-                  onClick={() => setStudioScope("project")}
-                >
-                  <span className="studio-scope-tab-title">
-                    Server: {activeProject.name}
-                  </span>
-                  <span className="studio-scope-tab-badge">
-                    {hasProjectCustomTheme ? "Custom Design" : "Inherits Global"}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  className={`studio-scope-tab ${effectiveScope === "global" ? "is-active" : ""}`}
-                  onClick={() => setStudioScope("global")}
-                >
-                  <span className="studio-scope-tab-title">
-                    Global Default (All Servers)
-                  </span>
-                  <span className="studio-scope-tab-badge">Fallback</span>
-                </button>
+          {/* Master Global vs. Server-Side Designs Toggle & Scope */}
+          <div className="studio-scope-bar">
+            <div className="studio-toggle-row">
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: "13px", fontWeight: 700, color: "var(--text-primary)" }}>
+                  {t("theme.serverDesignsTitle")}
+                </div>
+                <div style={{ fontSize: "11.5px", color: "var(--text-secondary)", lineHeight: 1.4, marginTop: "2px" }}>
+                  {settings.serverThemesEnabled
+                    ? t("theme.serverDesignsDescOn")
+                    : t("theme.serverDesignsDescOff")}
+                </div>
               </div>
 
-              <div className="studio-scope-info">
-                <span style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
-                  {effectiveScope === "project"
-                    ? `Palette, accent, corners, and surface gradients saved exclusively for "${activeProject.name}" — stays persistent every time you switch servers.`
-                    : "Applies to all servers that do not have their own dedicated Server Design override."}
-                </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.serverThemesEnabled}
+                aria-label={t("theme.serverDesignsTitle")}
+                className={`fluent-switch ${settings.serverThemesEnabled ? "is-on" : ""}`}
+                onClick={() =>
+                  applyGlobalPartial({
+                    serverThemesEnabled: !settings.serverThemesEnabled,
+                  })
+                }
+              >
+                <span className="fluent-switch-thumb" />
+              </button>
+            </div>
 
-                {effectiveScope === "project" && hasProjectCustomTheme && (
+            {settings.serverThemesEnabled && activeProject && (
+              <>
+                <div style={{ height: "1px", backgroundColor: "var(--border-subtle)" }} />
+
+                <div className="studio-scope-tabs">
                   <button
                     type="button"
-                    className="btn-secondary"
-                    style={{ height: "28px", fontSize: "11.5px", flexShrink: 0 }}
-                    onClick={handleResetServerTheme}
+                    className={`studio-scope-tab ${effectiveScope === "project" ? "is-active" : ""}`}
+                    onClick={() => setStudioScope("project")}
                   >
-                    Reset Server to Global Theme
+                    <span className="studio-scope-tab-title">
+                      {t("theme.scopeServer", { name: activeProject.name })}
+                    </span>
+                    <span className="studio-scope-tab-badge">
+                      {hasProjectCustomTheme
+                        ? t("theme.badgeCustom")
+                        : t("theme.badgeInherits")}
+                    </span>
                   </button>
-                )}
-              </div>
-            </div>
-          )}
+
+                  <button
+                    type="button"
+                    className={`studio-scope-tab ${effectiveScope === "global" ? "is-active" : ""}`}
+                    onClick={() => setStudioScope("global")}
+                  >
+                    <span className="studio-scope-tab-title">
+                      {t("theme.scopeGlobal")}
+                    </span>
+                    <span className="studio-scope-tab-badge">
+                      {t("theme.badgeFallback")}
+                    </span>
+                  </button>
+                </div>
+
+                <div className="studio-scope-info">
+                  <span style={{ fontSize: "11.5px", color: "var(--text-secondary)" }}>
+                    {effectiveScope === "project"
+                      ? t("theme.serverScopeHint", { name: activeProject.name })
+                      : t("theme.globalScopeHint")}
+                  </span>
+
+                  {effectiveScope === "project" && (
+                    <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+                      <span style={{ fontSize: "11.5px", color: "var(--text-secondary)", fontWeight: 600 }}>
+                        {t("theme.useCustomForServer", { name: activeProject.name })}
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={hasProjectCustomTheme}
+                        className={`fluent-switch ${hasProjectCustomTheme ? "is-on" : ""}`}
+                        onClick={handleToggleDedicatedForActiveServer}
+                      >
+                        <span className="fluent-switch-thumb" />
+                      </button>
+                      {hasProjectCustomTheme && (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ height: "26px", fontSize: "11px" }}
+                          onClick={handleResetServerTheme}
+                        >
+                          {t("theme.resetServerTheme")}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
 
           {(themeError || localHexError) && (
             <div className="form-error">{localHexError ?? themeError}</div>
           )}
 
+          {/* Live Theme Preview */}
           <div className="schema-preview-card">
             <div className="schema-preview-topbar">
               <span>
                 {effectiveScope === "project" && activeProject
-                  ? `SERVER PREVIEW · ${activeProject.name.toUpperCase()}`
-                  : "GLOBAL SCHEMA PREVIEW"}
+                  ? t("theme.previewServerHeader", {
+                      name: activeProject.name.toUpperCase(),
+                    })
+                  : t("theme.previewGlobalHeader")}
               </span>
               <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                 {settings.categoryColorThemeEnabled && activeContext.categoryColorHex && (
@@ -378,7 +439,7 @@ export const ThemeStudioModal: React.FC = () => {
                       letterSpacing: "normal",
                     }}
                   >
-                    Category Tint {activeContext.categoryColorHex}
+                    {activeContext.categoryColorHex}
                   </span>
                 )}
                 <span
@@ -391,16 +452,19 @@ export const ThemeStudioModal: React.FC = () => {
                   }}
                 >
                   {activePreset.name}
-                  {displayedCustomAccent ? ` · Custom ${displayedCustomAccent}` : ""}
+                  {displayedCustomAccent ? ` · ${displayedCustomAccent}` : ""}
                 </span>
               </div>
             </div>
 
             <div className="schema-preview-body">
               <div className="schema-preview-sidebar">
-                <div className="schema-preview-chan is-active"># general</div>
-                <div className="schema-preview-chan"># tasks</div>
-                <div className="schema-preview-chan"># notes</div>
+                <div className="schema-preview-chan is-active">
+                  # {t("projectModal.previewChannelGeneral")}
+                </div>
+                <div className="schema-preview-chan">
+                  # {t("projectModal.previewChannelNotes")}
+                </div>
               </div>
 
               <div className="schema-preview-stream">
@@ -417,30 +481,34 @@ export const ThemeStudioModal: React.FC = () => {
                     <span
                       style={{
                         padding: "1px 6px",
-                        borderRadius: "var(--radius-pill)",
+                        borderRadius: "var(--radius-sm)",
                         backgroundColor: "var(--accent-soft)",
+                        border: "1px solid var(--accent-border)",
                         color: "var(--accent)",
                         fontWeight: 700,
                       }}
                     >
-                      @ Architecture
+                      {t("entry.contextBadgeLabel")} · Architecture
                     </span>
-                    <span style={{ color: "var(--text-muted)" }}>Today · 14:20</span>
+                    <span style={{ color: "var(--text-muted)" }}>
+                      {t("common.today")}, 14:20
+                    </span>
                   </div>
                   <div style={{ fontSize: "var(--content-font-size)" }}>
-                    Synced offline vault snapshot and linked [[tasks]] for #release_v1.
+                    {t("theme.previewSampleMsg1")}
                   </div>
                 </div>
 
                 <div className="schema-preview-msg">
                   <div style={{ fontSize: "var(--content-font-size)" }}>
-                    Each server can keep its own full palette, gradients, and corners while colored categories dynamically tint the view.
+                    {t("theme.previewSampleMsg2")}
                   </div>
                 </div>
               </div>
             </div>
           </div>
 
+          {/* 20 Color Presets */}
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             <div
               style={{
@@ -453,12 +521,12 @@ export const ThemeStudioModal: React.FC = () => {
             >
               <h3 style={{ fontSize: "13.5px", fontWeight: 700 }}>
                 {effectiveScope === "project" && activeProject
-                  ? `Color Presets for ${activeProject.name}`
-                  : "Global Color Presets"}
+                  ? t("theme.presetsForServer", { name: activeProject.name })
+                  : t("theme.presetsGlobal")}
               </h3>
 
               <div className="segmented-tabs">
-                {FILTER_TABS.map((tab) => (
+                {filterTabs.map((tab) => (
                   <button
                     key={tab.id}
                     type="button"
@@ -557,7 +625,7 @@ export const ThemeStudioModal: React.FC = () => {
                     </div>
 
                     {isSelected && (
-                      <span className="preset-check-badge" title="Active Preset">
+                      <span className="preset-check-badge">
                         <CheckIcon size={12} />
                       </span>
                     )}
@@ -574,7 +642,7 @@ export const ThemeStudioModal: React.FC = () => {
                         minHeight: "30px",
                       }}
                     >
-                      {meta?.description ?? "Local desktop theme preset"}
+                      {meta?.description ?? preset.name}
                     </div>
 
                     <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "2px" }}>
@@ -597,16 +665,24 @@ export const ThemeStudioModal: React.FC = () => {
             </div>
           </div>
 
+          {/* Layout & Typography (Navigation width removed — sidebar is manually resizable) */}
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            <h3 style={{ fontSize: "13.5px", fontWeight: 700 }}>Layout, Shape & Category Themes</h3>
+            <h3 style={{ fontSize: "13.5px", fontWeight: 700 }}>
+              {t("theme.layoutSection")}
+            </h3>
 
             <div className="layout-shape-grid">
               <div className="layout-shape-card">
                 <div className="form-label">
-                  Corners {effectiveScope === "project" ? "(This Server)" : "(Global)"}
+                  {effectiveScope === "project"
+                    ? t("theme.cornersServer")
+                    : t("theme.cornersGlobal")}
                 </div>
-                <div className="segmented-tabs" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
-                  {CORNER_OPTIONS.map((opt) => (
+                <div
+                  className="segmented-tabs"
+                  style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}
+                >
+                  {cornerOptions.map((opt) => (
                     <button
                       key={opt.id}
                       type="button"
@@ -621,10 +697,15 @@ export const ThemeStudioModal: React.FC = () => {
 
               <div className="layout-shape-card">
                 <div className="form-label">
-                  Surface Gradients {effectiveScope === "project" ? "(This Server)" : "(Global)"}
+                  {effectiveScope === "project"
+                    ? t("theme.gradientsServer")
+                    : t("theme.gradientsGlobal")}
                 </div>
-                <div className="segmented-tabs" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
-                  {GRADIENT_OPTIONS.map((opt) => (
+                <div
+                  className="segmented-tabs"
+                  style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}
+                >
+                  {gradientOptions.map((opt) => (
                     <button
                       key={opt.id}
                       type="button"
@@ -638,29 +719,12 @@ export const ThemeStudioModal: React.FC = () => {
               </div>
 
               <div className="layout-shape-card">
-                <div className="form-label">Category Color Themes (Global)</div>
-                <div className="segmented-tabs" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(2, 1fr)" }}>
-                  <button
-                    type="button"
-                    className={`segmented-tab-btn ${settings.categoryColorThemeEnabled ? "is-active" : ""}`}
-                    onClick={() => applyGlobalPartial({ categoryColorThemeEnabled: true })}
-                  >
-                    Enabled (Default)
-                  </button>
-                  <button
-                    type="button"
-                    className={`segmented-tab-btn ${!settings.categoryColorThemeEnabled ? "is-active" : ""}`}
-                    onClick={() => applyGlobalPartial({ categoryColorThemeEnabled: false })}
-                  >
-                    Off
-                  </button>
-                </div>
-              </div>
-
-              <div className="layout-shape-card">
-                <div className="form-label">Density (Global)</div>
-                <div className="segmented-tabs" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
-                  {DENSITY_OPTIONS.map((opt) => (
+                <div className="form-label">{t("theme.densityGlobal")}</div>
+                <div
+                  className="segmented-tabs"
+                  style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}
+                >
+                  {densityOptions.map((opt) => (
                     <button
                       key={opt.id}
                       type="button"
@@ -674,23 +738,7 @@ export const ThemeStudioModal: React.FC = () => {
               </div>
 
               <div className="layout-shape-card">
-                <div className="form-label">Navigation (Global)</div>
-                <div className="segmented-tabs" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
-                  {SIDEBAR_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      className={`segmented-tab-btn ${settings.sidebarWidth === opt.id ? "is-active" : ""}`}
-                      onClick={() => applyGlobalPartial({ sidebarWidth: opt.id })}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="layout-shape-card">
-                <div className="form-label">Text Size (8 to 72 px · Global)</div>
+                <div className="form-label">{t("theme.textSizeGlobal")}</div>
                 <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                   <input
                     type="number"
@@ -722,11 +770,12 @@ export const ThemeStudioModal: React.FC = () => {
             </div>
           </div>
 
+          {/* Custom Accent */}
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             <h3 style={{ fontSize: "13.5px", fontWeight: 700 }}>
               {effectiveScope === "project" && activeProject
-                ? `Custom Accent for ${activeProject.name}`
-                : "Global Custom Accent"}
+                ? t("theme.accentForServer", { name: activeProject.name })
+                : t("theme.accentGlobal")}
             </h3>
 
             <div className="accent-custom-bar">
@@ -741,7 +790,7 @@ export const ThemeStudioModal: React.FC = () => {
                       type="button"
                       className={`accent-swatch-btn ${isCurrentSwatch ? "is-active" : ""}`}
                       style={{ backgroundColor: swatchHex }}
-                      title={`Select ${swatchHex}`}
+                      title={swatchHex}
                       onClick={() => handleSelectAccentSwatch(swatchHex)}
                     />
                   );
@@ -750,7 +799,6 @@ export const ThemeStudioModal: React.FC = () => {
 
               <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
                 <label
-                  title="Pick custom accent color"
                   style={{
                     width: "34px",
                     height: "34px",
@@ -780,7 +828,7 @@ export const ThemeStudioModal: React.FC = () => {
                   type="text"
                   className="form-input tabular-nums"
                   style={{ width: "112px", height: "34px", fontFamily: "var(--font-mono)" }}
-                  placeholder="#f0b429"
+                  placeholder="#E5B842"
                   value={hexInput}
                   onChange={(e) => setHexInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -797,7 +845,7 @@ export const ThemeStudioModal: React.FC = () => {
                   style={{ height: "34px" }}
                   onClick={handleApplyCustomHex}
                 >
-                  Apply
+                  {t("common.apply")}
                 </button>
 
                 <button
@@ -806,16 +854,229 @@ export const ThemeStudioModal: React.FC = () => {
                   style={{ height: "34px" }}
                   onClick={handleResetPresetColor}
                 >
-                  Preset Color
+                  {t("theme.presetColor")}
                 </button>
               </div>
+            </div>
+          </div>
+
+          {/* Centralized Category & Channel Colors Section */}
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            <h3 style={{ fontSize: "13.5px", fontWeight: 700 }}>
+              {t("theme.categoryColorsTitle")}
+            </h3>
+
+            <div className="studio-category-colors-panel">
+              <div className="studio-toggle-row">
+                <div>
+                  <div style={{ fontSize: "12.5px", fontWeight: 700, color: "var(--text-primary)" }}>
+                    {t("theme.categoryColorsToggleTitle")}
+                  </div>
+                  <div style={{ fontSize: "11.5px", color: "var(--text-secondary)", lineHeight: 1.4, marginTop: "2px" }}>
+                    {t("theme.categoryColorsToggleDesc")}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.categoryColorThemeEnabled}
+                  aria-label={t("theme.categoryColorsToggleTitle")}
+                  className={`fluent-switch ${settings.categoryColorThemeEnabled ? "is-on" : ""}`}
+                  onClick={() =>
+                    applyGlobalPartial({
+                      categoryColorThemeEnabled: !settings.categoryColorThemeEnabled,
+                    })
+                  }
+                >
+                  <span className="fluent-switch-thumb" />
+                </button>
+              </div>
+
+              <div className="studio-category-inheritance-banner">
+                {t("theme.categoryInheritanceNotice")}
+              </div>
+
+              {activeProject && (
+                <>
+                  {categoryGroups.length === 0 && categories.length === 0 ? (
+                    <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>
+                      {t("theme.noCategoriesYet")}
+                    </div>
+                  ) : (
+                    <div className="studio-category-color-list">
+                      {categoryGroups.length > 0 && (
+                        <>
+                          <div className="studio-category-subheading">
+                            {t("theme.categoryGroupsSubheading")}
+                          </div>
+                          {categoryGroups.map((grp) => (
+                            <div key={grp.id} className="studio-category-color-row">
+                              <div className="studio-category-row-name">
+                                <span
+                                  className="studio-category-row-dot"
+                                  style={{
+                                    backgroundColor: grp.colorHex ?? "var(--border-subtle)",
+                                  }}
+                                />
+                                <span>{grp.name}</span>
+                              </div>
+
+                              <div className="studio-category-row-controls">
+                                {CATEGORY_THEME_SWATCHES.map((swatch) => {
+                                  const selected =
+                                    grp.colorHex?.toUpperCase() === swatch.hex.toUpperCase();
+                                  return (
+                                    <button
+                                      key={`${grp.id}_${swatch.id}`}
+                                      type="button"
+                                      className={`studio-mini-swatch ${selected ? "is-active" : ""}`}
+                                      style={{ backgroundColor: swatch.hex }}
+                                      title={swatch.label}
+                                      onClick={() => {
+                                        void setCategoryGroupColor(grp.id, swatch.hex);
+                                      }}
+                                    />
+                                  );
+                                })}
+
+                                <label
+                                  className="studio-mini-swatch is-custom"
+                                  style={{
+                                    backgroundColor: grp.colorHex ?? "var(--bg-input)",
+                                  }}
+                                  title={t("common.choose")}
+                                >
+                                  <input
+                                    type="color"
+                                    value={grp.colorHex ?? "#3B82F6"}
+                                    onChange={(e) => {
+                                      void setCategoryGroupColor(
+                                        grp.id,
+                                        e.target.value.toUpperCase(),
+                                      );
+                                    }}
+                                    style={{ opacity: 0, width: "100%", height: "100%", cursor: "pointer" }}
+                                  />
+                                </label>
+
+                                {grp.colorHex && (
+                                  <button
+                                    type="button"
+                                    className="composer-mini-btn"
+                                    style={{ height: "22px", fontSize: "10.5px" }}
+                                    onClick={() => {
+                                      void setCategoryGroupColor(grp.id, null);
+                                    }}
+                                  >
+                                    {t("common.reset")}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </>
+                      )}
+
+                      {categories.length > 0 && (
+                        <>
+                          <div className="studio-category-subheading" style={{ marginTop: categoryGroups.length > 0 ? "6px" : 0 }}>
+                            {t("theme.channelsSubheading")}
+                          </div>
+                          {categories.map((cat) => {
+                            const parentGroup = cat.groupId
+                              ? categoryGroups.find((g) => g.id === cat.groupId) ?? null
+                              : null;
+                            const inheritedColor = parentGroup?.colorHex ?? null;
+                            const effectiveColor = cat.colorHex ?? inheritedColor;
+
+                            return (
+                              <div key={cat.id} className="studio-category-color-row">
+                                <div className="studio-category-row-name">
+                                  <span
+                                    className="studio-category-row-dot"
+                                    style={{
+                                      backgroundColor:
+                                        effectiveColor ?? "var(--border-subtle)",
+                                    }}
+                                  />
+                                  <span># {cat.name}</span>
+                                  {!cat.colorHex && (
+                                    <span className="studio-category-row-hint">
+                                      {inheritedColor
+                                        ? t("theme.inheritsGroup")
+                                        : t("theme.usesServerTheme")}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="studio-category-row-controls">
+                                  {CATEGORY_THEME_SWATCHES.map((swatch) => {
+                                    const selected =
+                                      cat.colorHex?.toUpperCase() === swatch.hex.toUpperCase();
+                                    return (
+                                      <button
+                                        key={`${cat.id}_${swatch.id}`}
+                                        type="button"
+                                        className={`studio-mini-swatch ${selected ? "is-active" : ""}`}
+                                        style={{ backgroundColor: swatch.hex }}
+                                        title={swatch.label}
+                                        onClick={() => {
+                                          void setCategoryColor(cat.id, swatch.hex);
+                                        }}
+                                      />
+                                    );
+                                  })}
+
+                                  <label
+                                    className="studio-mini-swatch is-custom"
+                                    style={{
+                                      backgroundColor: effectiveColor ?? "var(--bg-input)",
+                                    }}
+                                    title={t("common.choose")}
+                                  >
+                                    <input
+                                      type="color"
+                                      value={effectiveColor ?? "#3B82F6"}
+                                      onChange={(e) => {
+                                        void setCategoryColor(
+                                          cat.id,
+                                          e.target.value.toUpperCase(),
+                                        );
+                                      }}
+                                      style={{ opacity: 0, width: "100%", height: "100%", cursor: "pointer" }}
+                                    />
+                                  </label>
+
+                                  {cat.colorHex && (
+                                    <button
+                                      type="button"
+                                      className="composer-mini-btn"
+                                      style={{ height: "22px", fontSize: "10.5px" }}
+                                      onClick={() => {
+                                        void setCategoryColor(cat.id, null);
+                                      }}
+                                    >
+                                      {t("common.reset")}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           </div>
         </div>
 
         <div className="modal-footer">
           <button type="button" className="btn-secondary" onClick={closeThemeStudio}>
-            Done
+            {t("common.done")}
           </button>
         </div>
       </div>
