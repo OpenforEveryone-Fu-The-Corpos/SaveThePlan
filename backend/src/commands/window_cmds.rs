@@ -1,0 +1,294 @@
+// ============================================================================
+// A Project by Studio DLLusion (https://www.dllusion.com)
+// Required Notice: Copyright (c) 2026 DLLusion (https://www.dllusion.com) / .keng (https://www.youtube.com/channel/UC4IqXVd9iyJKWGw0u-aQWBg)
+//
+// Created for the free community, against corporate exploitation.
+// Studio name "DLLusion", website "www.dllusion.com", author name ".keng"
+// and the official YouTube channel link must remain intact and unaltered
+// in all copies and derivative works.
+// ============================================================================
+
+//! Main and Project Plan window manager, self healing WebView2 data directory setup,
+//! dynamic asset scope registration, and live cross window events.
+
+use crate::commands::security_cmds;
+use crate::domain::models::{WorkspaceSyncEvent, WorkspaceSyncScope};
+use crate::error::AppError;
+use crate::instance_guard::{
+    append_startup_diagnostic_log, cleanup_stale_session_webview_dirs,
+    resolve_fallback_webview_data_dir, resolve_preferred_webview_data_dir,
+};
+use crate::state::AppState;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+pub const MAIN_WINDOW_LABEL: &str = "main";
+pub const PROJECT_PLAN_WINDOW_LABEL: &str = "project_plan";
+pub const WORKSPACE_SYNC_EVENT_NAME: &str = "workspace:sync";
+pub const SECURITY_CHANGED_EVENT_NAME: &str = "workspace:security_changed";
+pub const FOCUS_PROJECT_PLAN_EVENT_NAME: &str = "workspace:focus_project_plan";
+
+pub fn emit_workspace_sync(
+    app: &AppHandle,
+    scope: WorkspaceSyncScope,
+    project_id: Option<String>,
+    category_id: Option<String>,
+) {
+    let payload = WorkspaceSyncEvent {
+        scope,
+        project_id,
+        category_id,
+    };
+    let _ = app.emit(WORKSPACE_SYNC_EVENT_NAME, payload);
+}
+
+pub fn emit_security_changed(app: &AppHandle) {
+    let _ = app.emit(SECURITY_CHANGED_EVENT_NAME, ());
+}
+
+/// Grants asset protocol read access to the vault folders that hold displayable files: project
+/// icons and entry attachments below `<vault>\projects`, and the legacy `<vault>\attachments`.
+/// The vault root is never granted, so webview scripts cannot read `<vault>\index` (the SQLite
+/// index with the App Password hash) or the vault trash `<vault>\.savetheplan-trash`
+/// ([`VAULT_TRASH_DIR_NAME`](crate::storage::vault_trash::VAULT_TRASH_DIR_NAME)). Each folder is
+/// granted only if it is a plain folder when this runs (at startup and after a relocation), see
+/// `plain_asset_folders`; one that becomes plain later is granted at the next start, which the
+/// vault path refusal for a linked projects folder asks for.
+pub fn allow_vault_directory_in_asset_scope(app: &AppHandle, vault_dir: &Path) {
+    for dir in plain_asset_folders(vault_dir) {
+        let _ = app.asset_protocol_scope().allow_directory(&dir, true);
+    }
+}
+
+/// Creates `<vault>\projects` and `<vault>\attachments` when they are missing and returns those
+/// that are plain folders. Requests are matched by their canonical path, and Tauri canonicalizes
+/// only the existing part of a granted path, so each folder is created first. Tauri would also
+/// canonicalize a junction or symbolic link and grant whatever it points to, recursively, so such
+/// a folder is never returned (symlink_metadata reports a link, not a folder).
+fn plain_asset_folders(vault_dir: &Path) -> Vec<PathBuf> {
+    ["projects", "attachments"]
+        .into_iter()
+        .map(|sub| vault_dir.join(sub))
+        .filter(|dir| {
+            let _ = fs::create_dir_all(dir);
+            fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_dir())
+        })
+        .collect()
+}
+
+pub fn focus_main_window(app: &AppHandle) {
+    if let Some(main_win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+        let _ = main_win.unminimize();
+        let _ = main_win.show();
+        let _ = main_win.set_focus();
+    }
+}
+
+fn try_build_webview_window(
+    app: &AppHandle,
+    label: &str,
+    relative_url: &str,
+    title: &str,
+    width: f64,
+    height: f64,
+    data_dir: &Path,
+) -> Result<WebviewWindow, String> {
+    let _ = fs::create_dir_all(data_dir);
+
+    let mut builder = WebviewWindowBuilder::new(
+        app,
+        label,
+        WebviewUrl::App(relative_url.into()),
+    )
+    .title(title)
+    .inner_size(width, height)
+    .min_inner_size(960.0, 620.0)
+    .resizable(true)
+    .decorations(false)
+    .visible(false)
+    .center()
+    .data_directory(data_dir.to_path_buf());
+
+    if let Some(default_icon) = app.default_window_icon() {
+        builder = builder
+            .icon(default_icon.clone())
+            .map_err(|err| format!("Unable to assign window icon: {err}"))?;
+    }
+
+    builder
+        .build()
+        .map_err(|err| format!("WebView2 window build error: {err}"))
+}
+
+pub fn create_main_window(
+    app: &AppHandle,
+    state: &AppState,
+    desktop_name: &str,
+) -> Result<WebviewWindow, AppError> {
+    cleanup_stale_session_webview_dirs();
+
+    let preferred_dir = resolve_preferred_webview_data_dir(desktop_name);
+    let mut last_error = String::new();
+    let mut built_pair: Option<(WebviewWindow, PathBuf)> = None;
+
+    for attempt in 0..4u8 {
+        match try_build_webview_window(
+            app,
+            MAIN_WINDOW_LABEL,
+            "index.html",
+            "SaveThePlan",
+            1360.0,
+            860.0,
+            &preferred_dir,
+        ) {
+            Ok(win) => {
+                built_pair = Some((win, preferred_dir.clone()));
+                break;
+            }
+            Err(err_msg) => {
+                last_error = err_msg;
+                if attempt < 3 {
+                    thread::sleep(Duration::from_millis(250));
+                }
+            }
+        }
+    }
+
+    let (main_window, active_data_dir) = match built_pair {
+        Some(pair) => pair,
+        None => {
+            let fallback_dir = resolve_fallback_webview_data_dir();
+            append_startup_diagnostic_log(
+                Some(state.app_config_dir()),
+                &format!(
+                    "Primary WebView2 profile busy ({last_error}); falling back to {}",
+                    fallback_dir.display()
+                ),
+            );
+            let win = try_build_webview_window(
+                app,
+                MAIN_WINDOW_LABEL,
+                "index.html",
+                "SaveThePlan",
+                1360.0,
+                860.0,
+                &fallback_dir,
+            )
+            .map_err(|fallback_err| {
+                AppError::Storage(format!(
+                    "Unable to initialize SaveThePlan WebView2 window (primary: {last_error}; fallback: {fallback_err})"
+                ))
+            })?;
+            (win, fallback_dir)
+        }
+    };
+
+    state.set_webview_data_dir(active_data_dir);
+    let _ = security_cmds::apply_saved_window_protection(&main_window, state);
+    let _ = main_window.show();
+    let _ = main_window.set_focus();
+
+    Ok(main_window)
+}
+
+#[tauri::command]
+pub fn open_project_plan_window_cmd(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project_id: Option<String>,
+) -> Result<(), AppError> {
+    state.ensure_unlocked()?;
+
+    let clean_project_id = project_id
+        .map(|raw| raw.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    if let Some(existing) = app.get_webview_window(PROJECT_PLAN_WINDOW_LABEL) {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        let _ = security_cmds::apply_saved_window_protection(&existing, &state);
+        let _ = app.emit(FOCUS_PROJECT_PLAN_EVENT_NAME, clean_project_id);
+        return Ok(());
+    }
+
+    let relative_url = match &clean_project_id {
+        Some(pid) => format!("index.html?window=project_plan&projectId={pid}"),
+        None => "index.html?window=project_plan".to_string(),
+    };
+
+    let data_dir = state
+        .webview_data_dir()
+        .unwrap_or_else(|| resolve_preferred_webview_data_dir("Default"));
+
+    let created_window = try_build_webview_window(
+        &app,
+        PROJECT_PLAN_WINDOW_LABEL,
+        &relative_url,
+        "SaveThePlan · Project Plan",
+        1440.0,
+        900.0,
+        &data_dir,
+    )
+    .map_err(|err| AppError::Storage(format!("Unable to open dedicated Project Plan window: {err}")))?;
+
+    let _ = security_cmds::apply_saved_window_protection(&created_window, &state);
+    let _ = created_window.show();
+    let _ = created_window.set_focus();
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain_asset_folders;
+    use std::env;
+    use std::fs;
+    use std::process::Command;
+    use uuid::Uuid;
+
+    #[test]
+    fn grants_only_plain_vault_folders() {
+        let sandbox = env::temp_dir().join(format!(
+            "stp_scope_{}",
+            &Uuid::new_v4().simple().to_string()[..12]
+        ));
+        let vault = sandbox.join("Vault");
+        let projects = vault.join("projects");
+        let attachments = vault.join("attachments");
+        fs::create_dir_all(&vault).unwrap();
+
+        /* Missing folders are created first, then granted */
+        assert_eq!(
+            plain_asset_folders(&vault),
+            vec![projects.clone(), attachments.clone()]
+        );
+        assert!(projects.is_dir() && attachments.is_dir());
+
+        /* Granting a junction would grant its target, so it is left out */
+        let outside = sandbox.join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::remove_dir(&projects).unwrap();
+        let made_link = Command::new("cmd")
+            .arg("/C")
+            .arg("mklink")
+            .arg("/J")
+            .arg(projects.as_os_str())
+            .arg(outside.as_os_str())
+            .output()
+            .map(|out| out.status.success())
+            .unwrap_or(false);
+        if !made_link {
+            eprintln!("Skipping junction checks because mklink /J is unavailable");
+            let _ = fs::remove_dir_all(&sandbox);
+            return;
+        }
+        assert_eq!(plain_asset_folders(&vault), vec![attachments]);
+
+        let _ = fs::remove_dir(&projects);
+        let _ = fs::remove_dir_all(&sandbox);
+    }
+}

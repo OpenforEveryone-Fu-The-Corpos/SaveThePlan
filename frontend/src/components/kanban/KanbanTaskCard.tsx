@@ -1,0 +1,307 @@
+// ============================================================================
+// A Project by Studio DLLusion (https://www.dllusion.com)
+// Required Notice: Copyright (c) 2026 DLLusion (https://www.dllusion.com) / .keng (https://www.youtube.com/channel/UC4IqXVd9iyJKWGw0u-aQWBg)
+//
+// Created for the free community, against corporate exploitation.
+// Studio name "DLLusion", website "www.dllusion.com", author name ".keng"
+// and the official YouTube channel link must remain intact and unaltered
+// in all copies and derivative works.
+// ============================================================================
+
+import React from "react";
+import {
+  type ContextMenuEntry,
+  useContextMenuStore,
+} from "../../stores/useContextMenuStore";
+import {
+  type PointerDropTarget,
+  startPointerDragSession,
+  useDragStore,
+} from "../../stores/useDragStore";
+import { hexToRgba } from "../../theme/applyThemeVariables";
+import type {
+  KanbanColumnRecord,
+  KanbanPriority,
+  KanbanTask,
+} from "../../types/kanban";
+import type { EntryContext } from "../../types/stream";
+import type { Category } from "../../types/workspace";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  EditIcon,
+  MoreHorizontalIcon,
+  TrashIcon,
+} from "../icons/LocalIcons";
+
+interface KanbanTaskCardProps {
+  task: KanbanTask;
+  allColumns: KanbanColumnRecord[];
+  prevColumn: KanbanColumnRecord | null;
+  nextColumn: KanbanColumnRecord | null;
+  categories: Category[];
+  contexts: EntryContext[];
+  isStandaloneWindow: boolean;
+  onEdit: (task: KanbanTask) => void;
+  onChangePriority: (task: KanbanTask, priority: KanbanPriority) => void;
+  onDelete: (taskId: string) => void;
+  onMoveColumn: (taskId: string, targetColumnId: string) => void;
+  onCommitTaskDrop: (draggedTaskId: string, target: PointerDropTarget) => void;
+  onJumpToCategory: (categoryId: string) => void;
+}
+
+const PRIORITY_LABELS: Record<KanbanPriority, string> = {
+  low: "Low",
+  normal: "Normal",
+  high: "High",
+  urgent: "Urgent",
+};
+
+const PRIORITY_ORDER: KanbanPriority[] = ["urgent", "high", "normal", "low"];
+
+export const KanbanTaskCard: React.FC<KanbanTaskCardProps> = ({
+  task,
+  allColumns,
+  prevColumn,
+  nextColumn,
+  categories,
+  contexts,
+  isStandaloneWindow,
+  onEdit,
+  onChangePriority,
+  onDelete,
+  onMoveColumn,
+  onCommitTaskDrop,
+  onJumpToCategory,
+}) => {
+  const openContextMenu = useContextMenuStore((s) => s.openContextMenu);
+  const hoverTarget = useDragStore((s) => s.hoverTarget);
+
+  const matchedCategory = task.categoryId
+    ? categories.find((c) => c.id === task.categoryId) ?? null
+    : null;
+  const matchedContext = task.contextId
+    ? contexts.find((c) => c.id === task.contextId) ?? null
+    : null;
+
+  const isDropBefore =
+    hoverTarget?.targetKind === "kanban_task" &&
+    hoverTarget.targetId === task.id &&
+    hoverTarget.edge === "before";
+  const isDropAfter =
+    hoverTarget?.targetKind === "kanban_task" &&
+    hoverTarget.targetId === task.id &&
+    hoverTarget.edge === "after";
+
+  const openTaskMenuAt = (x: number, y: number) => {
+    const items: ContextMenuEntry[] = [
+      {
+        id: "edit_task",
+        label: "Edit Task",
+        onSelect: () => onEdit(task),
+      },
+      {
+        id: "copy_task_title",
+        label: "Copy Task Title",
+        onSelect: () => {
+          void navigator.clipboard.writeText(task.title);
+        },
+      },
+    ];
+
+    if (matchedCategory && !isStandaloneWindow) {
+      items.push({
+        id: "jump_channel",
+        label: `Open #${matchedCategory.name}`,
+        onSelect: () => onJumpToCategory(matchedCategory.id),
+      });
+    }
+
+    allColumns.forEach((col, idx) => {
+      items.push({
+        id: `move_task_col_${col.id}`,
+        label: col.name,
+        separatorBefore: idx === 0,
+        sectionLabel: idx === 0 ? "Move to Column" : undefined,
+        checked: col.id === task.columnId,
+        onSelect: () => {
+          if (col.id !== task.columnId) {
+            onMoveColumn(task.id, col.id);
+          }
+        },
+      });
+    });
+
+    PRIORITY_ORDER.forEach((prio, idx) => {
+      items.push({
+        id: `set_prio_${prio}`,
+        label: PRIORITY_LABELS[prio],
+        separatorBefore: idx === 0,
+        sectionLabel: idx === 0 ? "Priority" : undefined,
+        checked: task.priority === prio,
+        onSelect: () => onChangePriority(task, prio),
+      });
+    });
+
+    items.push({
+      id: "delete_task",
+      label: "Delete Task",
+      danger: true,
+      separatorBefore: true,
+      onSelect: () => onDelete(task.id),
+    });
+
+    openContextMenu(x, y, items, task.title);
+  };
+
+  return (
+    <article
+      data-drop-kanban-task-id={task.id}
+      data-drop-kanban-task-col-id={task.columnId}
+      className={`kanban-card ${isDropBefore ? "is-drop-before" : ""} ${isDropAfter ? "is-drop-after" : ""}`}
+      onPointerDown={(e) => {
+        startPointerDragSession(
+          e,
+          {
+            kind: "kanban_task",
+            itemId: task.id,
+            label: task.title,
+          },
+          (target) => onCommitTaskDrop(task.id, target),
+        );
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openTaskMenuAt(e.clientX, e.clientY);
+      }}
+      onDoubleClick={() => onEdit(task)}
+    >
+      <div className="kanban-card-header">
+        <div className="kanban-card-badges">
+          <span className={`priority-pill is-${task.priority}`}>
+            {PRIORITY_LABELS[task.priority]}
+          </span>
+
+          {matchedContext && (
+            <span
+              className="meta-badge"
+              style={{
+                backgroundColor: hexToRgba(matchedContext.colorHex, 0.16),
+                borderColor: hexToRgba(matchedContext.colorHex, 0.45),
+                color: matchedContext.colorHex,
+                padding: "1px 6px",
+                fontSize: "10px",
+              }}
+            >
+              <span>{matchedContext.symbol}</span>
+              <span>{matchedContext.name}</span>
+            </span>
+          )}
+
+          {task.sourceEntryId && (
+            <span
+              className="meta-badge"
+              style={{
+                backgroundColor: "var(--bg-input)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-muted)",
+                padding: "1px 6px",
+                fontSize: "10px",
+              }}
+              title="Linked to a channel stream entry"
+            >
+              Linked Entry
+            </span>
+          )}
+        </div>
+
+        <div className="kanban-card-tools" data-no-drag="true">
+          <button
+            type="button"
+            className="icon-action-btn"
+            style={{ width: "22px", height: "22px" }}
+            title="Edit Task"
+            onClick={() => onEdit(task)}
+          >
+            <EditIcon size={12} />
+          </button>
+          <button
+            type="button"
+            className="icon-action-btn is-danger"
+            style={{ width: "22px", height: "22px" }}
+            title="Delete Task"
+            onClick={() => onDelete(task.id)}
+          >
+            <TrashIcon size={12} />
+          </button>
+          <button
+            type="button"
+            className="icon-action-btn"
+            style={{ width: "22px", height: "22px" }}
+            title="Task Options"
+            onClick={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              openTaskMenuAt(rect.left, rect.bottom + 4);
+            }}
+          >
+            <MoreHorizontalIcon size={12} />
+          </button>
+        </div>
+      </div>
+
+      <div className="kanban-card-title">{task.title}</div>
+
+      {task.description.trim().length > 0 && (
+        <div className="kanban-card-desc">{task.description}</div>
+      )}
+
+      <div className="kanban-card-footer" data-no-drag="true">
+        <div>
+          {matchedCategory ? (
+            <button
+              type="button"
+              className="kanban-cat-chip"
+              title={`Open ${matchedCategory.name} channel`}
+              onClick={() => onJumpToCategory(matchedCategory.id)}
+            >
+              <span>#</span>
+              <span>{matchedCategory.name}</span>
+            </button>
+          ) : task.categoryName ? (
+            <span className="kanban-cat-chip"># {task.categoryName}</span>
+          ) : (
+            <span style={{ fontSize: "10.5px", color: "var(--text-muted)" }}>
+              Projectwide
+            </span>
+          )}
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: "2px" }}>
+          {prevColumn && (
+            <button
+              type="button"
+              className="icon-action-btn"
+              style={{ width: "22px", height: "22px" }}
+              title={`Move to ${prevColumn.name}`}
+              onClick={() => onMoveColumn(task.id, prevColumn.id)}
+            >
+              <ArrowLeftIcon size={13} />
+            </button>
+          )}
+          {nextColumn && (
+            <button
+              type="button"
+              className="icon-action-btn"
+              style={{ width: "22px", height: "22px" }}
+              title={`Move to ${nextColumn.name}`}
+              onClick={() => onMoveColumn(task.id, nextColumn.id)}
+            >
+              <ArrowRightIcon size={13} />
+            </button>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+};

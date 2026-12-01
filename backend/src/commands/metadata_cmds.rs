@@ -1,0 +1,151 @@
+// ============================================================================
+// A Project by Studio DLLusion (https://www.dllusion.com)
+// Required Notice: Copyright (c) 2026 DLLusion (https://www.dllusion.com) / .keng (https://www.youtube.com/channel/UC4IqXVd9iyJKWGw0u-aQWBg)
+//
+// Created for the free community, against corporate exploitation.
+// Studio name "DLLusion", website "www.dllusion.com", author name ".keng"
+// and the official YouTube channel link must remain intact and unaltered
+// in all copies and derivative works.
+// ============================================================================
+
+//! Tauri IPC commands for optional Contexts and Entry Types.
+
+use crate::commands::window_cmds::emit_workspace_sync;
+use crate::db::metadata_repo;
+use crate::domain::models::{
+    EntryContext, EntryType, NewContextInput, NewEntryTypeInput, UpdateContextInput,
+    UpdateEntryTypeInput, WorkspaceSyncScope,
+};
+use crate::error::AppError;
+use crate::state::AppState;
+use tauri::{AppHandle, State};
+
+#[tauri::command]
+pub fn list_contexts_cmd(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Vec<EntryContext>, AppError> {
+    state.ensure_unlocked()?;
+    let session = state.lock_session();
+    metadata_repo::list_contexts_for_project(&session.db, &project_id)
+}
+
+#[tauri::command]
+pub fn create_context_cmd(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: NewContextInput,
+) -> Result<EntryContext, AppError> {
+    state.ensure_unlocked()?;
+    let created = {
+        let session = state.lock_session();
+        metadata_repo::create_context(&session.db, &input)?
+    };
+    emit_workspace_sync(
+        &app,
+        WorkspaceSyncScope::Metadata,
+        created.project_id.clone(),
+        None,
+    );
+    Ok(created)
+}
+
+#[tauri::command]
+pub fn update_context_cmd(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: UpdateContextInput,
+) -> Result<EntryContext, AppError> {
+    state.ensure_unlocked()?;
+    let updated = {
+        let session = state.lock_session();
+        metadata_repo::update_context(&session.db, &input)?
+    };
+    emit_workspace_sync(
+        &app,
+        WorkspaceSyncScope::Metadata,
+        updated.project_id.clone(),
+        None,
+    );
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn delete_context_cmd(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    context_id: String,
+) -> Result<(), AppError> {
+    state.ensure_unlocked()?;
+    {
+        let session = state.lock_session();
+        metadata_repo::delete_context(&session.db, &context_id)?;
+    }
+    emit_workspace_sync(&app, WorkspaceSyncScope::Metadata, None, None);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn list_entry_types_cmd(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Vec<EntryType>, AppError> {
+    state.ensure_unlocked()?;
+    let session = state.lock_session();
+    metadata_repo::list_entry_types_for_project(&session.db, &project_id)
+}
+
+#[tauri::command]
+pub fn create_entry_type_cmd(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: NewEntryTypeInput,
+) -> Result<EntryType, AppError> {
+    state.ensure_unlocked()?;
+    let created = {
+        let session = state.lock_session();
+        metadata_repo::create_entry_type(&session.db, &input)?
+    };
+    emit_workspace_sync(
+        &app,
+        WorkspaceSyncScope::Metadata,
+        created.project_id.clone(),
+        None,
+    );
+    Ok(created)
+}
+
+#[tauri::command]
+pub fn update_entry_type_cmd(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    input: UpdateEntryTypeInput,
+) -> Result<EntryType, AppError> {
+    state.ensure_unlocked()?;
+    let updated = {
+        let session = state.lock_session();
+        metadata_repo::update_entry_type(&session.db, &input)?
+    };
+    emit_workspace_sync(
+        &app,
+        WorkspaceSyncScope::Metadata,
+        updated.project_id.clone(),
+        None,
+    );
+    Ok(updated)
+}
+
+#[tauri::command]
+pub fn delete_entry_type_cmd(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    type_id: String,
+) -> Result<(), AppError> {
+    state.ensure_unlocked()?;
+    {
+        let session = state.lock_session();
+        metadata_repo::delete_entry_type(&session.db, &type_id)?;
+    }
+    emit_workspace_sync(&app, WorkspaceSyncScope::Metadata, None, None);
+    Ok(())
+}

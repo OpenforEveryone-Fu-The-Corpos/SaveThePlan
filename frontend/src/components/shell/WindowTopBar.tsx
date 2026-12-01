@@ -1,0 +1,220 @@
+// ============================================================================
+// A Project by Studio DLLusion (https://www.dllusion.com)
+// Required Notice: Copyright (c) 2026 DLLusion (https://www.dllusion.com) / .keng (https://www.youtube.com/channel/UC4IqXVd9iyJKWGw0u-aQWBg)
+//
+// Created for the free community, against corporate exploitation.
+// Studio name "DLLusion", website "www.dllusion.com", author name ".keng"
+// and the official YouTube channel link must remain intact and unaltered
+// in all copies and derivative works.
+// ============================================================================
+
+import React, { useEffect, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useProjectStore } from "../../stores/useProjectStore";
+import { useSearchStore } from "../../stores/useSearchStore";
+import { useSecurityStore } from "../../stores/useSecurityStore";
+import {
+  CloseIcon,
+  ExternalWindowIcon,
+  HistoryIcon,
+  LockClosedIcon,
+  MaximizeWindowIcon,
+  MinimizeWindowIcon,
+  RestoreWindowIcon,
+  SearchIcon,
+} from "../icons/LocalIcons";
+
+interface WindowTopBarProps {
+  isProjectPlanWindow: boolean;
+  isAppLocked: boolean;
+}
+
+export const WindowTopBar: React.FC<WindowTopBarProps> = ({
+  isProjectPlanWindow,
+  isAppLocked,
+}) => {
+  const projects = useProjectStore((s) => s.projects);
+  const activeProjectId = useProjectStore((s) => s.activeProjectId);
+  const selectProject = useProjectStore((s) => s.selectProject);
+  const openProjectPlanWindow = useProjectStore((s) => s.openProjectPlanWindow);
+  const openSearchModal = useSearchStore((s) => s.openSearchModal);
+
+  const securitySettings = useSecurityStore((s) => s.securitySettings);
+  const lockAppNow = useSecurityStore((s) => s.lockAppNow);
+
+  const [isMaximized, setIsMaximized] = useState(false);
+
+  useEffect(() => {
+    const appWindow = getCurrentWindow();
+    let unlistenResize: (() => void) | null = null;
+
+    const syncMaximized = async () => {
+      try {
+        const max = await appWindow.isMaximized();
+        setIsMaximized(max);
+      } catch {
+        /* Ignore outside Tauri shell */
+      }
+    };
+
+    void syncMaximized();
+    void appWindow
+      .onResized(() => {
+        void syncMaximized();
+      })
+      .then((fn) => {
+        unlistenResize = fn;
+      });
+
+    return () => {
+      if (unlistenResize) {
+        unlistenResize();
+      }
+    };
+  }, []);
+
+  const handleMinimize = () => {
+    void getCurrentWindow().minimize();
+  };
+
+  const handleToggleMaximize = async () => {
+    const win = getCurrentWindow();
+    await win.toggleMaximize();
+    const max = await win.isMaximized();
+    setIsMaximized(max);
+  };
+
+  const handleClose = () => {
+    void getCurrentWindow().close();
+  };
+
+  const canLockNow =
+    !isAppLocked && Boolean(securitySettings?.passwordLockEnabled);
+
+  return (
+    <header className="app-topbar" data-tauri-drag-region>
+      <div className="topbar-brand" data-tauri-drag-region>
+        <span className="topbar-badge-s" data-tauri-drag-region>
+          S
+        </span>
+        <span className="topbar-title" data-tauri-drag-region>
+          {isProjectPlanWindow ? "SAVETHEPLAN · PROJECT PLAN" : "SAVETHEPLAN"}
+        </span>
+      </div>
+
+      <div className="topbar-right-cluster">
+        {!isAppLocked && (
+          <div className="topbar-actions">
+            {isProjectPlanWindow ? (
+              projects.length > 0 && (
+                <select
+                  className="topbar-project-select"
+                  aria-label="Active Project Plan"
+                  value={activeProjectId ?? ""}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      void selectProject(e.target.value);
+                    }
+                  }}
+                >
+                  {projects.map((proj) => (
+                    <option key={proj.id} value={proj.id}>
+                      {proj.name}
+                    </option>
+                  ))}
+                </select>
+              )
+            ) : (
+              <>
+                {activeProjectId && (
+                  <button
+                    type="button"
+                    className="topbar-btn"
+                    title="Open Project Plan in dedicated large window"
+                    onClick={() => {
+                      void openProjectPlanWindow(activeProjectId);
+                    }}
+                  >
+                    <ExternalWindowIcon size={13} />
+                    <span>Plan Window</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  className="topbar-btn"
+                  onClick={() => openSearchModal("history")}
+                >
+                  <HistoryIcon size={14} />
+                  <span>History</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="topbar-btn"
+                  onClick={() => openSearchModal("search")}
+                >
+                  <SearchIcon size={14} />
+                  <span>Search everything</span>
+                  <kbd className="topbar-kbd">Ctrl K</kbd>
+                </button>
+              </>
+            )}
+
+            {canLockNow && (
+              <button
+                type="button"
+                className="topbar-btn"
+                title="Lock workspace immediately"
+                onClick={() => {
+                  void lockAppNow();
+                }}
+              >
+                <LockClosedIcon size={13} />
+                <span>Lock Now</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="topbar-window-controls">
+          <button
+            type="button"
+            className="win-ctrl-btn"
+            aria-label="Minimize window"
+            title="Minimize"
+            onClick={handleMinimize}
+          >
+            <MinimizeWindowIcon size={11} />
+          </button>
+
+          <button
+            type="button"
+            className="win-ctrl-btn"
+            aria-label={isMaximized ? "Restore window" : "Maximize window"}
+            title={isMaximized ? "Restore" : "Maximize"}
+            onClick={() => {
+              void handleToggleMaximize();
+            }}
+          >
+            {isMaximized ? (
+              <RestoreWindowIcon size={11} />
+            ) : (
+              <MaximizeWindowIcon size={11} />
+            )}
+          </button>
+
+          <button
+            type="button"
+            className="win-ctrl-btn is-close"
+            aria-label="Close window"
+            title="Close"
+            onClick={handleClose}
+          >
+            <CloseIcon size={13} />
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+};
